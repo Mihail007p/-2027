@@ -223,46 +223,71 @@ export function startGame({ canvas, assets, ui, sound }) {
   }
 
   function drawBackground() {
-    // Небо
+    // Небо: закатный градиент
     const sky = ctx.createLinearGradient(0, 0, 0, horizonY + 40);
-    sky.addColorStop(0, '#b06a4a');
-    sky.addColorStop(0.5, '#e0a468');
-    sky.addColorStop(1, '#f2d3a0');
+    sky.addColorStop(0, '#a85f42');
+    sky.addColorStop(0.42, '#d99a5c');
+    sky.addColorStop(0.78, '#f0c48c');
+    sky.addColorStop(1, '#f7e0b4');
     ctx.fillStyle = sky;
     ctx.fillRect(0, 0, W, horizonY + 40);
 
-    // Солнце и свечение
-    const sunX = W * 0.72 - (heading * 40) % (W * 2);
-    const sunY = horizonY * 0.34;
-    const sg = ctx.createRadialGradient(sunX, sunY, 4, sunX, sunY, W * 0.22);
-    sg.addColorStop(0, 'rgba(255,248,226,0.98)');
-    sg.addColorStop(0.16, 'rgba(255,226,170,0.6)');
-    sg.addColorStop(1, 'rgba(255,214,150,0)');
+    // Солнце: диск, свечение и лучи
+    const sunX = W * 0.30 - (heading * 30) % (W * 2);
+    const sunY = horizonY * 0.42;
+    const sg = ctx.createRadialGradient(sunX, sunY, 2, sunX, sunY, W * 0.30);
+    sg.addColorStop(0, 'rgba(255,250,232,0.95)');
+    sg.addColorStop(0.10, 'rgba(255,232,180,0.72)');
+    sg.addColorStop(0.45, 'rgba(255,196,130,0.26)');
+    sg.addColorStop(1, 'rgba(255,180,120,0)');
     ctx.fillStyle = sg;
-    ctx.fillRect(sunX - W * 0.22, sunY - W * 0.22, W * 0.44, W * 0.44);
+    ctx.fillRect(sunX - W * 0.3, sunY - W * 0.3, W * 0.6, W * 0.6);
+    ctx.save();
+    ctx.translate(sunX, sunY);
+    ctx.globalAlpha = 0.09;
+    ctx.fillStyle = '#fff2d2';
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * 6.2832 + state.time * 0.04;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(Math.cos(a - 0.05) * W * 0.3, Math.sin(a - 0.05) * W * 0.3);
+      ctx.lineTo(Math.cos(a + 0.05) * W * 0.3, Math.sin(a + 0.05) * W * 0.3);
+      ctx.closePath(); ctx.fill();
+    }
+    ctx.restore();
 
-    // Облака (параллакс)
+    // Облака: два слоя с параллаксом
     const cw = W * 0.55, ch = cw * 120 / 256;
     const shift = (heading * W * 0.9) % (W * 2.2);
     for (let i = -1; i < 4; i++) {
       const cx = i * W * 0.72 - shift;
-      const cy = horizonY * (0.18 + (i % 2 ? 0.12 : 0.02));
+      const cy = horizonY * (0.14 + (i % 2 ? 0.14 : 0.02));
+      ctx.globalAlpha = 0.8;
       ctx.drawImage(assets.cloud, cx, cy, cw, ch);
     }
+    ctx.globalAlpha = 1;
 
-    // Горы (параллакс от поворотов)
+    // Дальний хребет
     const mw = assets.mountains.width, mh = assets.mountains.height;
-    const drawH = horizonY * 0.95;
+    const drawH = horizonY * 0.90;
     const drawW = drawH * (mw / mh);
-    const off = ((heading * drawW * 0.35) % drawW + drawW) % drawW;
+    const off = ((heading * drawW * 0.28) % drawW + drawW) % drawW;
     for (let x = -off - drawW; x < W + drawW; x += drawW) {
-      ctx.drawImage(assets.mountains, x, horizonY - drawH + 26, drawW, drawH);
+      ctx.drawImage(assets.mountains, x, horizonY - drawH + 18, drawW, drawH);
+    }
+    // Ближний хребет (тёмный силуэт, сильнее параллакс)
+    const rw = assets.ridge.width, rh = assets.ridge.height;
+    const rh2 = horizonY * 0.62;
+    const rw2 = rh2 * (rw / rh);
+    const off2 = ((heading * rw2 * 0.55) % rw2 + rw2) % rw2;
+    for (let x = -off2 - rw2; x < W + rw2; x += rw2) {
+      ctx.drawImage(assets.ridge, x, horizonY - rh2 + 6, rw2, rh2);
     }
     // Дымка у горизонта
-    const hg = ctx.createLinearGradient(0, horizonY - 60, 0, horizonY + 30);
-    hg.addColorStop(0, 'rgba(232,200,154,0)');
-    hg.addColorStop(1, 'rgba(232,200,154,0.85)');
-    ctx.fillStyle = hg; ctx.fillRect(0, horizonY - 60, W, 90);
+    const hg = ctx.createLinearGradient(0, horizonY - 70, 0, horizonY + 26);
+    hg.addColorStop(0, 'rgba(236,204,156,0)');
+    hg.addColorStop(1, 'rgba(236,204,156,0.9)');
+    ctx.fillStyle = hg; ctx.fillRect(0, horizonY - 70, W, 96);
   }
 
   function quad(x1, y1, w1, x2, y2, w2, fill) {
@@ -282,29 +307,70 @@ export function startGame({ canvas, assets, ui, sound }) {
     const sh1 = p1.scale * 1.15, sh2 = p2.scale * 1.15;
     const stripH = Math.max(1, p1.y - p2.y);
     const fog = Math.min(0.85, Math.max(0, (ds - 180) / 420));
+    const near = ds < 520;
 
-    // Грунт: слева трава, справа скала (текстуры со сдвигом по dist)
+    // Грунт слева — луг с текстурой
     const ox = -((((drift - camLat) * p1.scale * 0.4) % 256 + 256) % 256);
     const oy = ((sSeg * 1.4) % 256) - 256;
     ctx.save();
     ctx.translate(ox, oy);
     ctx.fillStyle = patterns.grass;
     ctx.fillRect(-ox - 10, p2.y - oy - 1, W / 2 + 12, stripH + 3);
-    ctx.fillStyle = patterns.rock;
-    ctx.fillRect(-ox + W / 2, p2.y - oy - 1, W / 2 + 12, stripH + 3);
     ctx.restore();
-    if (fog > 0.02) {
-      ctx.fillStyle = `rgba(226,196,156,${fog})`;
-      ctx.fillRect(0, p2.y, W, stripH + 1);
+
+    // Справа — стена каньона (вдали только скальный грунт)
+    const cx1 = p1.x + w1 + sh1, cx2 = p2.x + w2 + sh2;
+    if (near && ds > 12) {
+      const ch1 = Math.min(p1.scale * (7 + (Math.sin(index * 0.9) * 0.5 + 0.5) * 9), H * 0.40);
+      const ch2 = Math.min(p2.scale * (7 + (Math.sin((index + 1) * 0.9) * 0.5 + 0.5) * 9), H * 0.40);
+      ctx.fillStyle = patterns.rock;
+      ctx.beginPath();
+      ctx.moveTo(cx1, p1.y); ctx.lineTo(cx2, p2.y);
+      ctx.lineTo(cx2, p2.y - ch2); ctx.lineTo(cx1, p1.y - ch1);
+      ctx.closePath(); ctx.fill();
+      // неосвещённая часть стены
+      ctx.fillStyle = 'rgba(40,26,18,0.32)';
+      ctx.fillRect(cx1 + (cx2 - cx1) * 0.35, p2.y - ch2, W, ch2 + stripH + 4);
+      // светлая кромка на вершине
+      ctx.strokeStyle = 'rgba(255,228,186,0.45)';
+      ctx.lineWidth = Math.max(1, p1.scale * 0.09);
+      ctx.beginPath(); ctx.moveTo(cx1, p1.y - ch1); ctx.lineTo(cx2, p2.y - ch2); ctx.stroke();
+    } else {
+      ctx.fillStyle = patterns.rock;
+      ctx.fillRect(cx1, p2.y, W, stripH + 2);
     }
 
     // Обочины
     quad(p1.x, p1.y, w1 + sh1, p2.x, p2.y, w2 + sh2, '#9a8468');
+    // Штучная разметка обочины («румбл-стрип»)
+    const rumble = (Math.floor(sSeg / SEG) % 2) === 0;
+    quad(p1.x, p1.y, w1 + sh1 * 0.5, p2.x, p2.y, w2 + sh2 * 0.5, rumble ? '#e8e2d2' : '#c9503c');
 
-    // Бетонный барьер справа (вдали он теряется в дымке — не рисуем)
     if (ds > 380) return;
+
+    // Металлический отбойник слева + столбики
+    const gx1 = p1.x - w1 - sh1, gx2 = p2.x - w2 - sh2;
+    ctx.strokeStyle = 'rgba(0,0,0,0.28)';
+    ctx.lineWidth = Math.max(1, p1.scale * 0.14);
+    ctx.beginPath();
+    ctx.moveTo(gx1 + 2, p1.y - p1.scale * 0.30 + 2); ctx.lineTo(gx2 + 2, p2.y - p2.scale * 0.30 + 2);
+    ctx.stroke();
+    ctx.strokeStyle = '#cfd6dd';
+    ctx.lineWidth = Math.max(1, p1.scale * 0.13);
+    ctx.beginPath();
+    ctx.moveTo(gx1, p1.y - p1.scale * 0.30); ctx.lineTo(gx2, p2.y - p2.scale * 0.30);
+    ctx.stroke();
+    if (index % 2 === 0) {
+      ctx.strokeStyle = '#8f979e';
+      ctx.lineWidth = Math.max(1, p1.scale * 0.10);
+      ctx.beginPath();
+      ctx.moveTo(gx1, p1.y); ctx.lineTo(gx1, p1.y - p1.scale * 0.62);
+      ctx.stroke();
+    }
+
+    // Бетонный барьер справа
     const bh1 = p1.scale * 0.95, bh2 = p2.scale * 0.95;
-    const bx1 = p1.x + w1 + sh1, bx2 = p2.x + w2 + sh2;
+    const bx1 = cx1, bx2 = cx2;
     ctx.fillStyle = patterns.concrete;
     ctx.beginPath();
     ctx.moveTo(bx1, p1.y); ctx.lineTo(bx2, p2.y);
@@ -312,33 +378,58 @@ export function startGame({ canvas, assets, ui, sound }) {
     ctx.closePath(); ctx.fill();
     ctx.strokeStyle = 'rgba(70,74,78,0.45)'; ctx.lineWidth = 1;
     ctx.beginPath(); ctx.moveTo(bx1, p1.y - bh1); ctx.lineTo(bx2, p2.y - bh2); ctx.stroke();
+    if (index % 2 === 0) {
+      ctx.strokeStyle = 'rgba(60,64,68,0.5)';
+      ctx.lineWidth = Math.max(1, p1.scale * 0.07);
+      ctx.beginPath(); ctx.moveTo(bx1, p1.y - bh1 * 0.5); ctx.lineTo(bx2, p2.y - bh2 * 0.5); ctx.stroke();
+    }
 
-    // Металлический отбойник слева
-    const gx1 = p1.x - w1 - sh1, gx2 = p2.x - w2 - sh2;
-    ctx.strokeStyle = '#c3cbd2'; ctx.lineWidth = Math.max(1, p1.scale * 0.12);
-    ctx.beginPath();
-    ctx.moveTo(gx1, p1.y - p1.scale * 0.55); ctx.lineTo(gx2, p2.y - p2.scale * 0.55);
-    ctx.stroke();
-
-    // Сосны слева (детерминированно по индексу сегмента)
-    if (index % 3 === 0 && index < 72 && ds > 10) {
-      const sideDist = 11 + (Math.sin(index * 1.7) * 0.5 + 0.5) * 26;
-      const tx2 = p1.x - p1.scale * (sideDist + 2);
-      const th = p1.scale * (7 + (index % 4) * 1.1);
+    // Сосны слева: тень + дерево
+    if (index % 3 === 0 && index < 78 && ds > 8) {
+      const sideDist = 9 + (Math.sin(index * 1.7) * 0.5 + 0.5) * 30;
+      const tx = p1.x - p1.scale * (sideDist + 2);
+      const th = p1.scale * (8 + (index % 4) * 1.4);
       const tw = th * (128 / 256);
       if (th > 4 && th < H * 1.4) {
+        // тень на траве (солнце справа)
+        ctx.fillStyle = 'rgba(20,14,8,0.30)';
+        ctx.beginPath();
+        ctx.ellipse(tx + tw * 0.5, p1.y - th * 0.02, tw * 0.9, Math.max(1, th * 0.07), 0, 0, 6.2832);
+        ctx.fill();
         ctx.globalAlpha = 1 - fog * 0.7;
-        ctx.drawImage(assets.pine, tx2 - tw / 2, p1.y - th, tw, th);
+        ctx.drawImage(assets.pine, tx - tw / 2, p1.y - th, tw, th);
         ctx.globalAlpha = 1;
       }
     }
-    // Отдельные сосны справа на скале (реже)
-    if (index % 11 === 0 && index < 60 && ds > 25) {
-      const sideDist = 16 + (index % 5) * 4;
-      const tx2 = p1.x + p1.scale * (sideDist + 2);
-      const th = p1.scale * 6.5;
-      ctx.globalAlpha = (1 - fog * 0.7) * 0.9;
-      ctx.drawImage(assets.pine, tx2 - th * 0.25, p1.y - th, th * 0.5, th);
+    // Валуны и кусты у подножия скалы
+    if (index % 5 === 0 && index < 70 && ds > 14) {
+      const bx = p1.x + p1.scale * (7 + (index % 3) * 3);
+      const bw = p1.scale * (2.4 + (index % 3) * 0.8);
+      ctx.globalAlpha = 1 - fog * 0.6;
+      ctx.drawImage(assets.boulder, bx - bw / 2, p1.y - bw * 0.62, bw, bw * 0.66);
+      ctx.globalAlpha = 1;
+    }
+    if (index % 7 === 0 && index < 66 && ds > 12) {
+      const bx = p1.x - p1.scale * (8 + (index % 4) * 5);
+      const bw = p1.scale * (2.2 + (index % 3) * 0.7);
+      ctx.globalAlpha = 1 - fog * 0.6;
+      ctx.drawImage(assets.bush, bx - bw / 2, p1.y - bw * 0.6, bw, bw * 0.66);
+      ctx.globalAlpha = 1;
+    }
+    // Знак поворота справа
+    if (index % 26 === 4 && index < 72 && ds > 20) {
+      const sx = p1.x + p1.scale * 8.2;
+      const sh = p1.scale * 6.5;
+      ctx.globalAlpha = 1 - fog * 0.5;
+      ctx.drawImage(assets.sign, sx - sh * 0.3, p1.y - sh, sh * 0.6, sh);
+      ctx.globalAlpha = 1;
+    }
+    // Опоры слева
+    if (index % 9 === 0 && index < 70 && ds > 18) {
+      const px = p1.x - p1.scale * 12;
+      const ph = p1.scale * 11;
+      ctx.globalAlpha = 1 - fog * 0.5;
+      ctx.drawImage(assets.pole, px - ph * 0.1, p1.y - ph, ph * 0.22, ph);
       ctx.globalAlpha = 1;
     }
   }
@@ -425,11 +516,40 @@ export function startGame({ canvas, assets, ui, sound }) {
     const carH = carW * (220 / 320);
     const carX = W / 2 + steer * carW * 0.06 + (state.latVel * 0.6);
     const carY = H * (portrait ? 0.87 : 0.90) - carH / 2;
+
+    // Пыль из-под колёс на обочине / при заносе
+    const offRoadNow = Math.abs(state.lat) > ROAD_W / 2 + 0.3;
+    if ((offRoadNow || state.nitroActive) && state.speed > 12) {
+      for (let i = 0; i < 3; i++) {
+        const t = (state.time * 3 + i * 0.37) % 1;
+        const dx = (i - 1) * carW * 0.22 + Math.sin(state.time * 7 + i) * 6;
+        const dy = carY + carH * 0.42 + t * carH * 0.5;
+        const r = (2 + t * 9) * (carW / 300);
+        ctx.fillStyle = offRoadNow ? `rgba(180,150,100,${0.30 * (1 - t)})` : `rgba(150,210,255,${0.22 * (1 - t)})`;
+        ctx.beginPath(); ctx.arc(carX + dx, dy, r, 0, 6.2832); ctx.fill();
+      }
+    }
+
+    // Тень под машиной (солнце справа → тень влево)
+    ctx.fillStyle = 'rgba(12,10,8,0.42)';
+    ctx.beginPath();
+    ctx.ellipse(carX + carW * 0.10, carY + carH * 0.46, carW * 0.52, carH * 0.11, 0, 0, 6.2832);
+    ctx.fill();
+
     ctx.save();
     ctx.translate(carX, carY);
     ctx.rotate(steer * 0.025 + state.latVel * 0.003);
     if (state.invuln > 0 && Math.floor(state.invuln * 10) % 2 === 0) ctx.globalAlpha = 0.55;
     ctx.drawImage(assets.carPlayer, -carW / 2, -carH / 2, carW, carH);
+    // Тормозные фонари
+    if (keys.brake) {
+      ctx.fillStyle = 'rgba(255,60,40,0.55)';
+      ctx.fillRect(-carW * 0.30, carH * 0.30, carW * 0.60, carH * 0.06);
+      const bg = ctx.createRadialGradient(0, carH * 0.33, 2, 0, carH * 0.33, carW * 0.42);
+      bg.addColorStop(0, 'rgba(255,70,50,0.5)'); bg.addColorStop(1, 'rgba(255,70,50,0)');
+      ctx.fillStyle = bg;
+      ctx.beginPath(); ctx.arc(0, carH * 0.33, carW * 0.42, 0, 6.2832); ctx.fill();
+    }
     ctx.restore();
 
     // Пламя нитро
@@ -465,6 +585,15 @@ export function startGame({ canvas, assets, ui, sound }) {
       ctx.fillStyle = `rgba(255,60,40,${flash * 0.28})`;
       ctx.fillRect(-20, -20, W + 40, H + 40);
     }
+    // Виньетка
+    const vg = ctx.createRadialGradient(W / 2, H * 0.5, Math.min(W, H) * 0.35, W / 2, H * 0.5, Math.max(W, H) * 0.78);
+    vg.addColorStop(0, 'rgba(0,0,0,0)');
+    vg.addColorStop(1, 'rgba(10,6,4,0.32)');
+    ctx.fillStyle = vg;
+    ctx.fillRect(-20, -20, W + 40, H + 40);
+    // Тёплый градиент заката поверх кадра
+    ctx.fillStyle = 'rgba(255,170,90,0.06)';
+    ctx.fillRect(-20, -20, W + 40, H + 40);
     ctx.restore();
   }
 

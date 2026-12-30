@@ -321,6 +321,110 @@ function car(bodyColor = '#f2f5f9', player = true) {
   return c;
 }
 
+
+/** Ближний хребет — тёмный силуэт с зубчатыми вершинами (прозрачный фон) */
+function ridge(w = 1024, h = 300) {
+  const [c, ctx] = cv(w, h);
+  const pts = [];
+  const step = 22;
+  for (let x = -step; x <= w + step; x += step) {
+    const a = x / w * 6.2832;
+    const n = Math.sin(a * 4 + 1.2) * 0.5 + Math.sin(a * 9 + 3.4) * 0.32 + Math.sin(a * 17 + 0.7) * 0.18;
+    const jag = (hash(x * 0.31 + 5) - 0.5) * 0.3;
+    pts.push([x, h * 0.55 - h * 0.42 * (0.5 + 0.5 * (n + jag))]);
+  }
+  ctx.beginPath();
+  ctx.moveTo(-step, h);
+  for (const [x, y] of pts) ctx.lineTo(x, y);
+  ctx.lineTo(w + step, h);
+  ctx.closePath();
+  const g = ctx.createLinearGradient(0, h * 0.1, 0, h);
+  g.addColorStop(0, '#7a624c');
+  g.addColorStop(0.5, '#4a3a2c');
+  g.addColorStop(1, '#2c221a');
+  ctx.fillStyle = g; ctx.fill();
+  // освещённые грани
+  ctx.strokeStyle = 'rgba(255,214,160,0.20)'; ctx.lineWidth = 2;
+  for (let i = 1; i < pts.length - 1; i++) {
+    const [x, y] = pts[i];
+    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(pts[i + 1][0], pts[i + 1][1]); ctx.stroke();
+  }
+  return c;
+}
+
+/** Валун (прозрачный фон) */
+function boulder() {
+  const [c, ctx] = cv(96, 72);
+  const g = ctx.createLinearGradient(8, 6, 88, 66);
+  g.addColorStop(0, '#b99a72'); g.addColorStop(0.5, '#7d6349'); g.addColorStop(1, '#40332a');
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  const n = 9;
+  for (let k = 0; k < n; k++) {
+    const a = (k / n) * 6.2832;
+    const r = 34 * (0.72 + hash(k * 3.7) * 0.5);
+    const x = 48 + Math.cos(a) * r, y = 40 + Math.sin(a) * r * 0.72;
+    ctx[k ? 'lineTo' : 'moveTo'](x, y);
+  }
+  ctx.closePath(); ctx.fill();
+  ctx.fillStyle = 'rgba(255,226,180,0.35)';
+  ctx.beginPath(); ctx.ellipse(36, 26, 14, 8, -0.5, 0, 6.2832); ctx.fill();
+  ctx.fillStyle = 'rgba(30,22,16,0.30)';
+  ctx.beginPath(); ctx.ellipse(62, 54, 16, 9, 0.4, 0, 6.2832); ctx.fill();
+  return c;
+}
+
+/** Сухой куст (прозрачный фон) */
+function bush() {
+  const [c, ctx] = cv(96, 64);
+  ctx.strokeStyle = '#6b5a2e'; ctx.lineWidth = 2;
+  for (let i = 0; i < 26; i++) {
+    const a = -Math.PI / 2 + (rnd() - 0.5) * 1.9;
+    const len = 18 + rnd() * 26;
+    ctx.beginPath(); ctx.moveTo(48, 62);
+    ctx.quadraticCurveTo(48 + Math.cos(a) * len * 0.5, 62 + Math.sin(a) * len * 0.6,
+      48 + Math.cos(a) * len, 62 + Math.sin(a) * len);
+    ctx.stroke();
+  }
+  ctx.fillStyle = 'rgba(150,128,58,0.55)';
+  for (let i = 0; i < 40; i++) {
+    const a = -Math.PI / 2 + (rnd() - 0.5) * 2.2;
+    const len = 14 + rnd() * 26;
+    ctx.beginPath(); ctx.arc(48 + Math.cos(a) * len, 62 + Math.sin(a) * len, 1.5 + rnd() * 2, 0, 6.2832); ctx.fill();
+  }
+  return c;
+}
+
+/** Дорожный знак поворота (прозрачный фон) */
+function sign() {
+  const [c, ctx] = cv(96, 150);
+  ctx.fillStyle = '#8d9298'; ctx.fillRect(45, 60, 6, 88);
+  ctx.fillStyle = 'rgba(255,255,255,0.35)'; ctx.fillRect(45, 60, 2, 88);
+  ctx.save();
+  ctx.translate(48, 40); ctx.rotate(Math.PI / 4);
+  const g = ctx.createLinearGradient(-34, -34, 34, 34);
+  g.addColorStop(0, '#ffd24a'); g.addColorStop(1, '#e8a812');
+  ctx.fillStyle = g; ctx.fillRect(-34, -34, 68, 68);
+  ctx.strokeStyle = '#2a2622'; ctx.lineWidth = 4; ctx.strokeRect(-34, -34, 68, 68);
+  ctx.restore();
+  ctx.strokeStyle = '#2a2622'; ctx.lineWidth = 6; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(38, 34); ctx.quadraticCurveTo(58, 22, 62, 44); ctx.stroke();
+  return c;
+}
+
+/** Опору ЛЭП / освещения (прозрачный фон) */
+function pole() {
+  const [c, ctx] = cv(48, 220);
+  const g = ctx.createLinearGradient(18, 0, 30, 0);
+  g.addColorStop(0, '#5a4a38'); g.addColorStop(0.5, '#8a7358'); g.addColorStop(1, '#4a3c2c');
+  ctx.fillStyle = g; ctx.fillRect(20, 20, 8, 200);
+  ctx.fillStyle = '#6b5844'; ctx.fillRect(6, 34, 36, 7);
+  ctx.fillStyle = 'rgba(255,220,170,0.30)'; ctx.fillRect(20, 20, 2, 200);
+  ctx.strokeStyle = 'rgba(30,24,18,0.5)'; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(8, 40); ctx.lineTo(40, 40); ctx.stroke();
+  return c;
+}
+
 export function buildAssets() {
   return {
     asphalt: asphalt(),
@@ -330,6 +434,11 @@ export function buildAssets() {
     pine: pine(),
     cloud: cloud(),
     mountains: mountains(),
+    ridge: ridge(),
+    boulder: boulder(),
+    bush: bush(),
+    sign: sign(),
+    pole: pole(),
     carPlayer: car('#f2f5f9', true),
     carTraffic: ['#d6dbe2', '#26303c', '#305d8a', '#8b929b', '#1b2027', '#b8c2cc']
       .map((col) => car(col, false)),
