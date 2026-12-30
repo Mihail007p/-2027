@@ -61,9 +61,9 @@ function asphalt() {
 
 function grass() {
   const [c, ctx] = cv(256, 256);
-  noise(ctx, 256, 256, 28, [64, 104, 44]);
-  blotches(ctx, 256, 256, 44, ['rgba(36,72,26,0.3)', 'rgba(96,134,52,0.26)', 'rgba(120,116,56,0.14)'], 8, 26);
-  const cols = ['#2e5b22', '#3b6e2a', '#4b8234', '#5c943d', '#6c9b44'];
+  noise(ctx, 256, 256, 28, [148, 116, 66]);
+  blotches(ctx, 256, 256, 44, ['rgba(96,78,40,0.30)', 'rgba(178,148,84,0.26)', 'rgba(120,104,52,0.16)'], 8, 26);
+  const cols = ['#7a6a34', '#8f7c3c', '#a38c46', '#6d6a30', '#b09a52'];
   for (let i = 0; i < 1400; i++) {
     const x = rnd() * 256, y = rnd() * 256, len = 3 + rnd() * 8;
     ctx.strokeStyle = cols[Math.floor(rnd() * cols.length)];
@@ -79,12 +79,12 @@ function grass() {
 
 function rock() {
   const [c, ctx] = cv(256, 256);
-  noise(ctx, 256, 256, 30, [126, 120, 110]);
+  noise(ctx, 256, 256, 30, [122, 94, 74]);
   for (let y = 0; y < 256; y += 7 + Math.floor(rnd() * 10)) {
-    ctx.fillStyle = rnd() < 0.5 ? 'rgba(68,62,56,0.24)' : 'rgba(194,186,174,0.22)';
+    ctx.fillStyle = rnd() < 0.5 ? 'rgba(70,52,38,0.26)' : 'rgba(196,164,128,0.22)';
     ctx.fillRect(0, y, 256, 2 + rnd() * 6);
   }
-  const facet = ['rgba(58,54,49,0.20)', 'rgba(185,178,166,0.22)', 'rgba(118,94,70,0.18)'];
+  const facet = ['rgba(66,48,34,0.22)', 'rgba(198,168,132,0.24)', 'rgba(128,88,58,0.20)'];
   for (let i = 0; i < 40; i++) {
     const x = rnd() * 256, y = rnd() * 256, r = 8 + rnd() * 24;
     ctx.fillStyle = facet[Math.floor(rnd() * facet.length)];
@@ -109,8 +109,8 @@ function rock() {
 
 function concrete() {
   const [c, ctx] = cv(128, 256);
-  noise(ctx, 128, 256, 22, [200, 203, 200]);
-  blotches(ctx, 128, 256, 26, ['rgba(125,130,126,0.16)', 'rgba(238,240,238,0.16)'], 5, 18);
+  noise(ctx, 128, 256, 22, [206, 198, 186]);
+  blotches(ctx, 128, 256, 26, ['rgba(140,128,112,0.16)', 'rgba(240,232,220,0.16)'], 5, 18);
   ctx.fillStyle = 'rgba(85,90,88,0.55)';
   ctx.fillRect(0, 0, 128, 2); ctx.fillRect(0, 128, 128, 2);
   ctx.fillStyle = 'rgba(255,255,255,0.35)';
@@ -168,9 +168,9 @@ function cloud() {
   ];
   for (const [x, y, r] of puffs) {
     const g = ctx.createRadialGradient(x, y - r * 0.2, 2, x, y, r);
-    g.addColorStop(0, 'rgba(255,255,255,0.92)');
-    g.addColorStop(0.65, 'rgba(240,247,255,0.62)');
-    g.addColorStop(1, 'rgba(230,240,255,0)');
+    g.addColorStop(0, 'rgba(255,244,224,0.95)');
+    g.addColorStop(0.65, 'rgba(250,214,168,0.62)');
+    g.addColorStop(1, 'rgba(244,196,150,0)');
     ctx.fillStyle = g;
     ctx.beginPath(); ctx.arc(x, y, r, 0, 6.2832); ctx.fill();
   }
@@ -219,18 +219,18 @@ function mountains(w = 2048, h = 420) {
         ctx.lineTo(x + 12, y + 18 + depth * 28);
         ctx.lineTo(pts[i + 1][0], pts[i + 1][1]);
         ctx.closePath();
-        ctx.fillStyle = 'rgba(90,120,150,0.20)'; ctx.fill();
+        ctx.fillStyle = 'rgba(120,96,72,0.22)'; ctx.fill();
       }
     }
     if (haze) {
       const hg = ctx.createLinearGradient(0, baseY - 10, 0, h);
-      hg.addColorStop(0, 'rgba(190,215,238,0)');
-      hg.addColorStop(1, `rgba(190,215,238,${haze})`);
+      hg.addColorStop(0, 'rgba(228,198,152,0)');
+      hg.addColorStop(1, `rgba(228,198,152,${haze})`);
       ctx.fillStyle = hg; ctx.fillRect(0, baseY - 10, w, h - baseY + 10);
     }
   };
-  layer(285, 175, 2.3, 210, '#8fa4b8', '#cfdeeb', 'rgba(247,251,255,0.95)', 0.35);
-  layer(355, 130, 8.7, 9999, '#35404c', '#5b6874', '', 0.16);
+  layer(285, 175, 2.3, 210, '#c9b79a', '#eee4cc', 'rgba(252,246,232,0.95)', 0.42);
+  layer(355, 130, 8.7, 9999, '#6d5a48', '#96816a', '', 0.22);
   return c;
 }
 

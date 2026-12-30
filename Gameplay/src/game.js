@@ -225,9 +225,9 @@ export function startGame({ canvas, assets, ui, sound }) {
   function drawBackground() {
     // Небо
     const sky = ctx.createLinearGradient(0, 0, 0, horizonY + 40);
-    sky.addColorStop(0, '#1d65b8');
-    sky.addColorStop(0.55, '#5ea9e8');
-    sky.addColorStop(1, '#c6e3f7');
+    sky.addColorStop(0, '#b06a4a');
+    sky.addColorStop(0.5, '#e0a468');
+    sky.addColorStop(1, '#f2d3a0');
     ctx.fillStyle = sky;
     ctx.fillRect(0, 0, W, horizonY + 40);
 
@@ -235,9 +235,9 @@ export function startGame({ canvas, assets, ui, sound }) {
     const sunX = W * 0.72 - (heading * 40) % (W * 2);
     const sunY = horizonY * 0.34;
     const sg = ctx.createRadialGradient(sunX, sunY, 4, sunX, sunY, W * 0.22);
-    sg.addColorStop(0, 'rgba(255,252,230,0.95)');
-    sg.addColorStop(0.16, 'rgba(255,246,210,0.55)');
-    sg.addColorStop(1, 'rgba(255,244,210,0)');
+    sg.addColorStop(0, 'rgba(255,248,226,0.98)');
+    sg.addColorStop(0.16, 'rgba(255,226,170,0.6)');
+    sg.addColorStop(1, 'rgba(255,214,150,0)');
     ctx.fillStyle = sg;
     ctx.fillRect(sunX - W * 0.22, sunY - W * 0.22, W * 0.44, W * 0.44);
 
@@ -260,8 +260,8 @@ export function startGame({ canvas, assets, ui, sound }) {
     }
     // Дымка у горизонта
     const hg = ctx.createLinearGradient(0, horizonY - 60, 0, horizonY + 30);
-    hg.addColorStop(0, 'rgba(190,220,244,0)');
-    hg.addColorStop(1, 'rgba(190,220,244,0.85)');
+    hg.addColorStop(0, 'rgba(232,200,154,0)');
+    hg.addColorStop(1, 'rgba(232,200,154,0.85)');
     ctx.fillStyle = hg; ctx.fillRect(0, horizonY - 60, W, 90);
   }
 
@@ -294,12 +294,12 @@ export function startGame({ canvas, assets, ui, sound }) {
     ctx.fillRect(-ox + W / 2, p2.y - oy - 1, W / 2 + 12, stripH + 3);
     ctx.restore();
     if (fog > 0.02) {
-      ctx.fillStyle = `rgba(186,214,238,${fog})`;
+      ctx.fillStyle = `rgba(226,196,156,${fog})`;
       ctx.fillRect(0, p2.y, W, stripH + 1);
     }
 
     // Обочины
-    quad(p1.x, p1.y, w1 + sh1, p2.x, p2.y, w2 + sh2, '#8d877c');
+    quad(p1.x, p1.y, w1 + sh1, p2.x, p2.y, w2 + sh2, '#9a8468');
 
     // Бетонный барьер справа (вдали он теряется в дымке — не рисуем)
     if (ds > 380) return;
