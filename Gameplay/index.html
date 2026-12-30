@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#101820">
+  <meta name="mobile-web-app-capable" content="yes">
+  <title>APEX DRIVE — Горный серпантин</title>
+  <link rel="stylesheet" href="./style.css?v=15">
+</head>
+<body>
+<div id="app">
+  <canvas id="game"></canvas>
+  <div id="speedlines"></div>
+  <div id="flash"></div>
+
+  <!-- HUD в стиле референса -->
+  <div id="hud" class="hidden">
+    <div class="hud-top">
+      <div class="top-bar">
+        <span>ДИСТАНЦИЯ <b id="distance">0.00 КМ</b></span>
+        <i class="divider"></i>
+        <span>СЧЁТ <b id="score">0</b></span>
+      </div>
+      <button id="pauseBtn" class="pause-btn" aria-label="Пауза">❚❚</button>
+    </div>
+
+    <div id="hearts" class="hearts"></div>
+    <div id="toast" class="toast"></div>
+    <div id="distMark" class="dist-mark hidden">40 м</div>
+
+    <div class="hud-bottom">
+      <div class="left-controls">
+        <button class="round-ctrl" data-action="left" aria-label="Влево">◀</button>
+        <button class="round-ctrl" data-action="right" aria-label="Вправо">▶</button>
+        <button class="round-ctrl gas hidden" data-action="gas">ГАЗ</button>
+      </div>
+
+      <div class="right-dash">
+        <div id="nitroBtn" class="nitro-block" data-action="nitro">
+          <div class="nitro-label">NITRO</div>
+          <div id="nitroSegs" class="nitro-segs"></div>
+        </div>
+        <div class="speed-gauge">
+          <canvas id="gauge" width="260" height="260"></canvas>
+          <div class="speed-center">
+            <span id="speed">0</span>
+            <small>КМ/Ч</small>
+          </div>
+          <button class="round-ctrl brake-ctrl" data-action="brake">ТОРМОЗ</button>
+          <button class="round-ctrl nitro-fire" data-action="nitro" aria-label="Нитро">⚡</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Главное меню -->
+  <div id="menu" class="overlay">
+    <div class="menu-card">
+      <div class="brand-tag">GORGE HIGHWAY · 3D</div>
+      <h1>APEX <span>DRIVE</span></h1>
+      <p class="subtitle">Горный серпантин · гиперкар · реалистичная графика</p>
+      <div class="menu-best">ЛУЧШИЙ СЧЁТ <b id="menuBest">0</b></div>
+      <button id="startBtn" class="btn primary">НАЧАТЬ ЗАЕЗД</button>
+      <div class="menu-row">
+        <button id="settingsBtn" class="btn ghost">НАСТРОЙКИ</button>
+        <button id="rotateBtn" class="btn ghost">ПОВЕРНУТЬ ЭКРАН</button>
+      </div>
+      <div class="hint-desktop">WASD / стрелки · Shift — нитро · P — пауза</div>
+      <div class="hint-mobile">Автогаз включён: руль слева, тормоз и нитро справа</div>
+    </div>
+  </div>
+
+  <div id="pauseMenu" class="overlay hidden">
+    <div class="menu-card small">
+      <h2>ПАУЗА</h2>
+      <button id="resumeBtn" class="btn primary">ПРОДОЛЖИТЬ</button>
+      <button id="pauseSettingsBtn" class="btn ghost">НАСТРОЙКИ</button>
+      <button id="restartBtn" class="btn ghost">ЗАНОВО</button>
+      <button id="toMenuBtn" class="btn ghost">В МЕНЮ</button>
+    </div>
+  </div>
+
+  <div id="results" class="overlay hidden">
+    <div class="menu-card small">
+      <div class="brand-tag">ЗАЕЗД ЗАВЕРШЁН</div>
+      <h2 id="resultTitle">ФИНИШ</h2>
+      <div class="result-grid">
+        <div><span>СЧЁТ</span><b id="resScore">0</b></div>
+        <div><span>ДИСТАНЦИЯ</span><b id="resDist">0 м</b></div>
+        <div><span>МАКС. СКОРОСТЬ</span><b id="resSpeed">0 км/ч</b></div>
+        <div><span>ОБГОНЫ</span><b id="resOvertakes">0</b></div>
+      </div>
+      <div id="newRecord" class="new-record hidden">НОВЫЙ РЕКОРД!</div>
+      <button id="againBtn" class="btn primary">ЕЩЁ РАЗ</button>
+      <button id="resMenuBtn" class="btn ghost">В МЕНЮ</button>
+    </div>
+  </div>
+
+  <div id="settings" class="overlay hidden">
+    <div class="menu-card small">
+      <h2>НАСТРОЙКИ</h2>
+      <div class="setting-row">
+        <label for="qualitySel">ГРАФИКА</label>
+        <select id="qualitySel">
+          <option value="auto">Авто</option>
+          <option value="low">Низкое</option>
+          <option value="medium">Среднее</option>
+          <option value="high">Высокое</option>
+        </select>
+      </div>
+      <div class="setting-row">
+        <label>АВТОГАЗ</label>
+        <button id="autoGasToggle" class="toggle on">ВКЛ</button>
+      </div>
+      <div class="setting-row">
+        <label>ЗВУК</label>
+        <button id="soundToggle" class="toggle on">ВКЛ</button>
+      </div>
+      <div class="setting-row">
+        <label>РУЛЬ НАКЛОНОМ</label>
+        <button id="tiltToggle" class="toggle">ВЫКЛ</button>
+      </div>
+      <div class="setting-row">
+        <label>ЧУВСТВИТЕЛЬНОСТЬ</label>
+        <input id="sensRange" type="range" min="0.5" max="1.8" step="0.1" value="1">
+      </div>
+      <div class="setting-note" id="deviceNote"></div>
+      <button id="closeSettingsBtn" class="btn primary">ГОТОВО</button>
+    </div>
+  </div>
+
+  <!-- Неблокирующая подсказка ориентации -->
+  <div id="rotateHint" class="rotate-banner hidden">
+    <span>📱 Поверните телефон горизонтально для лучшего обзора</span>
+    <button id="dismissRotate" aria-label="Закрыть">✕</button>
+  </div>
+
+  <!-- Диагностика ошибок -->
+  <div id="errorBox" class="error-box hidden"></div>
+</div>
+<script>
+  // Перехват ошибок загрузки модулей и WebGL — чтобы сбой не был «тихим»
+  window.addEventListener('error', function (e) {
+    var box = document.getElementById('errorBox');
+    if (box) {
+      box.textContent = 'Ошибка запуска: ' + (e.message || 'не удалось загрузить модули') + ' (' + (e.filename || '?').split('/').pop() + ':' + (e.lineno || '?') + ')';
+      box.classList.remove('hidden');
+    }
+  });
+  window.addEventListener('unhandledrejection', function (e) {
+    var box = document.getElementById('errorBox');
+    if (box) {
+      box.textContent = 'Ошибка запуска: ' + String(e.reason || 'сбой инициализации');
+      box.classList.remove('hidden');
+    }
+  });
+</script>
+<script type="module" src="./src/main.js?v=15"></script>
+</body>
+</html>
