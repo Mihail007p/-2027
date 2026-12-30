@@ -1,6 +1,6 @@
 // Частицы (искры, дым) и тряска камеры
-import * as THREE from '../vendor/three.module.js?v=16';
-import { createGlowTexture } from './textures.js?v=16';
+import * as THREE from '../vendor/three.module.js?v=17';
+import { createGlowTexture } from './textures.js?v=17';
 
 export class Effects {
   constructor(scene, maxParticles = 28) {

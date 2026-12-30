@@ -1,12 +1,12 @@
 // APEX DRIVE — горный серпантин: игровой цикл, физика, камера, HUD
-import * as THREE from '../vendor/three.module.js?v=16';
-import { ROAD, PHYSICS, QUALITY, detectDefaultQuality } from './config.js?v=16';
-import { sampleRoad, laneCenter } from './road.js?v=16';
-import { createEnvTexture } from './textures.js?v=16';
-import { World } from './world.js?v=16';
-import { createCar } from './car.js?v=16';
-import { Traffic } from './traffic.js?v=16';
-import { Effects } from './effects.js?v=16';
+import * as THREE from '../vendor/three.module.js?v=17';
+import { ROAD, PHYSICS, QUALITY, detectDefaultQuality } from './config.js?v=17';
+import { sampleRoad, laneCenter } from './road.js?v=17';
+import { createEnvTexture } from './textures.js?v=17';
+import { World } from './world.js?v=17';
+import { createCar } from './car.js?v=17';
+import { Traffic } from './traffic.js?v=17';
+import { Effects } from './effects.js?v=17';
 
 const state = {
   mode: 'menu', s: 0, lateral: 0, lateralVel: 0, speed: 0,

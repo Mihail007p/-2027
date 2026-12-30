@@ -1,5 +1,5 @@
 // Бесконечная горная трасса: периодическая кривизна и профиль высот
-import { ROAD } from './config.js?v=16';
+import { ROAD } from './config.js?v=17';
 
 const P = ROAD.period;
 const STEP = ROAD.subStep;

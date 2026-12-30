@@ -1,9 +1,9 @@
 // Загрузка и подготовка текстур: PNG с диска → THREE.Texture с готовым изображением.
 // Все текстуры загружаются ДО старта рендера, чтобы в WebGL никогда не попадал
 // пустой сэмплер (частая причина «исчезнувших текстур» на мобильных драйверах).
-import * as THREE from '../vendor/three.module.js?v=16';
+import * as THREE from '../vendor/three.module.js?v=17';
 
-const VERSION = '?v=16';
+const VERSION = '?v=17';
 const FILES = {
   asphalt: 'asphalt.png',
   grass: 'grass.png',

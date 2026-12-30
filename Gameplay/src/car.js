@@ -1,7 +1,7 @@
 // Детализированная модель среднемоторного гиперкара (референс: белый гиперкар)
 // Оси: +Z вперёд, +X вправо, +Y вверх; колёса касаются y = 0
-import * as THREE from '../vendor/three.module.js?v=16';
-import { createShadowTexture, createGlowTexture } from './textures.js?v=16';
+import * as THREE from '../vendor/three.module.js?v=17';
+import { createShadowTexture, createGlowTexture } from './textures.js?v=17';
 
 let shared = null;
 function S() {

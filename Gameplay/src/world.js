@@ -1,8 +1,8 @@
 // Мир APEX DRIVE: текстурированные дорога, склоны, скалы, барьер, сосны и горы.
 // Все поверхности используют заранее загруженные PNG-текстуры (без пустых сэмплеров).
-import * as THREE from '../vendor/three.module.js?v=16';
-import { ROAD, COLORS } from './config.js?v=16';
-import { sampleRoad, terrainHeight } from './road.js?v=16';
+import * as THREE from '../vendor/three.module.js?v=17';
+import { ROAD, COLORS } from './config.js?v=17';
+import { sampleRoad, terrainHeight } from './road.js?v=17';
 
 const L = ROAD.chunkLength;
 const SUB = ROAD.subStep;
@@ -111,9 +111,10 @@ export class World {
   buildSky() {
     const mat = new THREE.ShaderMaterial({
       side: THREE.BackSide, depthWrite: false, fog: false,
+      depthTest: false, depthWrite: false,
       uniforms: {
-        top: { value: new THREE.Color(COLORS.skyTop) },
-        horizon: { value: new THREE.Color(COLORS.skyHorizon) },
+        top: { value: new THREE.Vector3(0x2a / 255, 0x76 / 255, 0xc8 / 255) },
+        horizon: { value: new THREE.Vector3(0xbc / 255, 0xdc / 255, 0xf5 / 255) },
         sunDir: { value: new THREE.Vector3(-0.42, 0.52, 0.74).normalize() },
       },
       vertexShader: `
@@ -156,7 +157,18 @@ export class World {
     });
     this.sky = new THREE.Mesh(new THREE.SphereGeometry(980, 24, 16), mat);
     this.sky.frustumCulled = false;
+    this.sky.renderOrder = -1000;
     this.root.add(this.sky);
+
+    // Страховочная текстурированная земля: исключает просвечивание неба под чанками
+    const groundGeo = new THREE.PlaneGeometry(1800, 1800);
+    groundGeo.rotateX(-Math.PI / 2);
+    const uv = groundGeo.attributes.uv;
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 120, uv.getY(i) * 120);
+    this.ground = new THREE.Mesh(groundGeo, this.mats ? this.mats.grass : new THREE.MeshLambertMaterial({ map: this.textures.grass }));
+    this.ground.frustumCulled = false;
+    this.ground.renderOrder = -100;
+    this.root.add(this.ground);
   }
 
   buildLights(renderer) {
@@ -294,6 +306,7 @@ export class World {
       const trunks = new THREE.InstancedMesh(this.trunkGeo, this.mats.trunk, trees);
       group.add(pines, trunks);
 
+      group.traverse((o) => { if (o.isMesh) o.frustumCulled = false; });
       this.root.add(group);
       this.chunks.push({
         group, road, grass, cliff, shoulderL, shoulderR, wall, guard,
@@ -407,7 +420,7 @@ export class World {
   }
 
   update(playerS, carPos = null) {
-    const first = Math.floor((playerS - L * 1.5) / L);
+    const first = Math.floor((playerS - L * 2.0) / L);
     const last = first + this.quality.chunks - 1;
     let maxIndex = first - 1;
     for (const c of this.chunks) {
@@ -421,6 +434,7 @@ export class World {
     }
     const base = sampleRoad(playerS);
     this.sky.position.set(base.x, base.y, base.z);
+    this.ground.position.set(base.x, base.y - 11.5, base.z);
     this.rings.position.set(base.x, base.y * 0.2, base.z);
     if (carPos) {
       this.sunLight.position.set(
