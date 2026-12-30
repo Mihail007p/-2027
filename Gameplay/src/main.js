@@ -1,10 +1,10 @@
 // Точка входа: загрузка текстур → 3D (WebGL) или текстурированный 2D-резерв
-import * as THREE from '../vendor/three.module.js?v=17';
-import { QUALITY, detectDefaultQuality } from './config.js?v=17';
-import { Sound } from './audio.js?v=17';
-import { Input } from './input.js?v=17';
-import { UI } from './ui.js?v=17';
-import { loadTextures } from './textures.js?v=17';
+import * as THREE from '../vendor/three.module.js?v=18';
+import { QUALITY, detectDefaultQuality } from './config.js?v=18';
+import { Sound } from './audio.js?v=18';
+import { Input } from './input.js?v=18';
+import { UI } from './ui.js?v=18';
+import { loadTextures } from './textures.js?v=18';
 
 const canvas = document.getElementById('game');
 const errorBox = document.getElementById('errorBox');
@@ -55,7 +55,7 @@ try {
   if (renderer) {
     // Загружаем ВСЕ текстуры до первого кадра рендера
     const textures = await loadTextures(Math.min(4, renderer.capabilities.getMaxAnisotropy()));
-    const { startGame3D } = await import('./game3d.js?v=17');
+    const { startGame3D } = await import('./game3d.js?v=18');
     startGame3D({ ui, input, sound, renderer, hooks, textures });
   } else {
     let target = canvas;
@@ -64,7 +64,7 @@ try {
       target.id = 'game';
       canvas.replaceWith(target);
     }
-    const { startFallback } = await import('./fallback2d.js?v=17');
+    const { startFallback } = await import('./fallback2d.js?v=18');
     startFallback({ canvas: target, ui, input, sound });
   }
 } catch (err) {

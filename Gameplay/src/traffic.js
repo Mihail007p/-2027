@@ -1,8 +1,8 @@
 // Поток машин на горной трассе: перестроения, дистанция, события обгона
-import * as THREE from '../vendor/three.module.js?v=17';
-import { createCar } from './car.js?v=17';
-import { ROAD } from './config.js?v=17';
-import { sampleRoad, laneCenter } from './road.js?v=17';
+import * as THREE from '../vendor/three.module.js?v=18';
+import { createCar } from './car.js?v=18';
+import { ROAD } from './config.js?v=18';
+import { sampleRoad, laneCenter } from './road.js?v=18';
 
 const PALETTE = [0xd6dbe2, 0x212a35, 0x2e5c8a, 0x8c929a, 0x1a1e24, 0xb9c2cc, 0x36414d];
 const tmp = {};

@@ -1,5 +1,5 @@
 // Интерфейс в стиле референса: верхняя полоса, круглый спидометр, сегменты нитро
-import { STORAGE_KEY, detectDefaultQuality } from './config.js?v=17';
+import { STORAGE_KEY, detectDefaultQuality } from './config.js?v=18';
 
 const $ = (id) => document.getElementById(id);
 function setText(el, value) { if (el) el.textContent = value; }

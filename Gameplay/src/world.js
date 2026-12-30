@@ -1,17 +1,17 @@
-// Мир APEX DRIVE: текстурированные дорога, склоны, скалы, барьер, сосны и горы.
-// Все поверхности используют заранее загруженные PNG-текстуры (без пустых сэмплеров).
-import * as THREE from '../vendor/three.module.js?v=17';
-import { ROAD, COLORS } from './config.js?v=17';
-import { sampleRoad, terrainHeight } from './road.js?v=17';
+// Мир APEX DRIVE: единая скользящая текстурированная лента дороги и рельефа.
+// Каждый кадр лента пересчитывается от s-140 м до s+460 м — без пула чанков,
+// без индексов переработки и без возможности «дыр» под машиной.
+import * as THREE from '../vendor/three.module.js?v=18';
+import { ROAD, COLORS } from './config.js?v=18';
+import { sampleRoad, terrainHeight } from './road.js?v=18';
 
-const L = ROAD.chunkLength;
-const SUB = ROAD.subStep;
-const ROWS = L / SUB + 1;
+const STEP = 10;          // шаг поперечных сечений, м
+const BEHIND = 140;       // запас позади камеры, м
+const ROWS = 62;          // 61 × 10 м = 610 м видимой ленты
 const HW = ROAD.halfWidth;
 const SH = ROAD.shoulder;
 const EDGE = HW + SH;
 
-// Поперечник: левый лесной склон, обочины, правая скала
 const LEFT_X = [-78, -42, -22, -12, -EDGE];
 const RIGHT_X = [EDGE, 9, 20, 44, 78];
 
@@ -20,13 +20,12 @@ function hash(n) {
   return x - Math.floor(x);
 }
 
-function ribbon(cols, withColor = false) {
+/** Создаёт ленту с position / normal / uv / index; обновляется на месте каждый кадр */
+function makeRibbon(cols) {
   const geo = new THREE.BufferGeometry();
-  const count = ROWS * cols;
-  geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(count * 3), 3));
-  geo.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(count * 3), 3));
-  geo.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(count * 2), 2));
-  if (withColor) geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(count * 3), 3));
+  geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(ROWS * cols * 3), 3));
+  geo.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(ROWS * cols * 3), 3));
+  geo.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(ROWS * cols * 2), 2));
   const idx = [];
   for (let r = 0; r < ROWS - 1; r++) {
     for (let c = 0; c < cols - 1; c++) {
@@ -39,35 +38,29 @@ function ribbon(cols, withColor = false) {
   return geo;
 }
 
-function setV(geo, row, col, x, y, z, u, v, nx = 0, ny = 1, nz = 0, cr = 1, cg = 1, cb = 1) {
-  const cols = geo.userData.cols;
-  const i = row * cols + col;
+function setV(geo, row, col, x, y, z, u, v, nx = 0, ny = 1, nz = 0) {
+  const i = row * geo.userData.cols + col;
   const p = geo.attributes.position.array;
   const n = geo.attributes.normal.array;
   const t = geo.attributes.uv.array;
   p[i * 3] = x; p[i * 3 + 1] = y; p[i * 3 + 2] = z;
   n[i * 3] = nx; n[i * 3 + 1] = ny; n[i * 3 + 2] = nz;
   t[i * 2] = u; t[i * 2 + 1] = v;
-  if (geo.attributes.color) {
-    const c = geo.attributes.color.array;
-    c[i * 3] = cr; c[i * 3 + 1] = cg; c[i * 3 + 2] = cb;
-  }
+}
+
+function finish(geo) {
+  geo.attributes.position.needsUpdate = true;
+  geo.attributes.normal.needsUpdate = true;
+  geo.attributes.uv.needsUpdate = true;
+  geo.computeBoundingSphere();
 }
 
 function makePineFoliage() {
-  // Три яруса хвои, текстура хвои накладывается через UV конусов
-  const parts = [];
-  const tiers = [
-    { r: 2.2, h: 4.2, y: 3.4 },
-    { r: 1.75, h: 3.8, y: 5.3 },
-    { r: 1.2, h: 3.2, y: 7.1 },
+  const parts = [
+    new THREE.ConeGeometry(2.2, 4.2, 8).translate(0, 3.4, 0),
+    new THREE.ConeGeometry(1.75, 3.8, 8).translate(0, 5.3, 0),
+    new THREE.ConeGeometry(1.2, 3.2, 8).translate(0, 7.1, 0),
   ];
-  for (const t of tiers) {
-    const g = new THREE.ConeGeometry(t.r, t.h, 8, 1, false);
-    g.translate(0, t.y, 0);
-    parts.push(g);
-  }
-  // Объединяем неиндексированные геометрии с UV
   let vCount = 0, iCount = 0;
   for (const g of parts) { vCount += g.attributes.position.count; iCount += g.index.count; }
   const pos = new Float32Array(vCount * 3);
@@ -75,12 +68,11 @@ function makePineFoliage() {
   const idx = new Uint16Array(iCount);
   let vo = 0, io = 0;
   for (const g of parts) {
-    const p = g.attributes.position.array, u = g.attributes.uv.array, ix = g.index.array;
-    pos.set(p, vo * 3);
-    uv.set(u, vo * 2);
-    for (let k = 0; k < ix.length; k++) idx[io + k] = ix[k] + vo;
+    pos.set(g.attributes.position.array, vo * 3);
+    uv.set(g.attributes.uv.array, vo * 2);
+    for (let k = 0; k < g.index.count; k++) idx[io + k] = g.index.array[k] + vo;
     vo += g.attributes.position.count;
-    io += ix.length;
+    io += g.index.count;
     g.dispose();
   }
   const geo = new THREE.BufferGeometry();
@@ -98,20 +90,20 @@ export class World {
     this.parent.add(this.root);
     this.quality = quality;
     this.textures = textures;
-    this.chunks = [];
+    this.p = sampleRoad(0);
+    this.dummy = new THREE.Object3D();
 
     this.buildSky();
     this.buildLights(renderer);
     this.buildMountainRings();
     this.buildMaterials();
-    this.buildChunkPool();
+    this.buildRibbons();
     this.update(0);
   }
 
   buildSky() {
     const mat = new THREE.ShaderMaterial({
-      side: THREE.BackSide, depthWrite: false, fog: false,
-      depthTest: false, depthWrite: false,
+      side: THREE.BackSide, depthTest: false, depthWrite: false, fog: false,
       uniforms: {
         top: { value: new THREE.Vector3(0x2a / 255, 0x76 / 255, 0xc8 / 255) },
         horizon: { value: new THREE.Vector3(0xbc / 255, 0xdc / 255, 0xf5 / 255) },
@@ -159,16 +151,6 @@ export class World {
     this.sky.frustumCulled = false;
     this.sky.renderOrder = -1000;
     this.root.add(this.sky);
-
-    // Страховочная текстурированная земля: исключает просвечивание неба под чанками
-    const groundGeo = new THREE.PlaneGeometry(1800, 1800);
-    groundGeo.rotateX(-Math.PI / 2);
-    const uv = groundGeo.attributes.uv;
-    for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 120, uv.getY(i) * 120);
-    this.ground = new THREE.Mesh(groundGeo, this.mats ? this.mats.grass : new THREE.MeshLambertMaterial({ map: this.textures.grass }));
-    this.ground.frustumCulled = false;
-    this.ground.renderOrder = -100;
-    this.root.add(this.ground);
   }
 
   buildLights(renderer) {
@@ -192,7 +174,6 @@ export class World {
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   }
 
-  /** Два кольца гор: дальние заснеженные вершины и ближние скалистые хребты */
   buildMountainRings() {
     this.rings = new THREE.Group();
     const addRing = (radius, baseH, amp, seed, snowLine, haze, tex) => {
@@ -211,14 +192,10 @@ export class World {
           uv.push(a * 24, y / 40);
           const snow = Math.max(0, Math.min(1, (y - snowLine) / 28));
           const shade = 0.72 + hash(i + j * 7 + seed) * 0.22;
-          const mr = shade * (1 - snow) + 1.0 * snow;
-          const mg = shade * (1 - snow) + 1.0 * snow;
-          const mb = shade * (1 - snow) + 1.0 * snow;
-          col.push(
-            mr * (1 - haze) + 0.72 * haze,
-            mg * (1 - haze) + 0.82 * haze,
-            mb * (1 - haze) + 0.94 * haze
-          );
+          const v = shade * (1 - snow) + snow;
+          col.push(v * (1 - haze) + 0.72 * haze,
+                   v * (1 - haze) + 0.82 * haze,
+                   v * (1 - haze) + 0.94 * haze);
         }
       }
       for (let i = 0; i < segs; i++) {
@@ -246,9 +223,6 @@ export class World {
 
   buildMaterials() {
     const t = this.textures;
-    this.pineFoliageGeo = makePineFoliage();
-    this.trunkGeo = new THREE.CylinderGeometry(0.28, 0.42, 2.6, 6);
-    this.trunkGeo.translate(0, 1.3, 0);
     this.mats = {
       road: new THREE.MeshLambertMaterial({ map: t.asphalt }),
       grass: new THREE.MeshLambertMaterial({ map: t.grass }),
@@ -258,180 +232,139 @@ export class World {
       pine: new THREE.MeshLambertMaterial({ map: t.pine, color: 0xdff0d8 }),
       trunk: new THREE.MeshLambertMaterial({ color: 0x6b4c32 }),
     };
+    // Страховочная земля под всей лентой
+    const gGeo = new THREE.PlaneGeometry(1800, 1800);
+    gGeo.rotateX(-Math.PI / 2);
+    const uv = gGeo.attributes.uv;
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 120, uv.getY(i) * 120);
+    this.ground = new THREE.Mesh(gGeo, this.mats.grass);
+    this.ground.frustumCulled = false;
+    this.ground.renderOrder = -100;
+    this.root.add(this.ground);
   }
 
-  buildChunkPool() {
-    const barrierGeo = new THREE.BoxGeometry(0.42, 0.86, L + 0.2);
-    const postGeo = new THREE.BoxGeometry(0.12, 0.78, 0.12);
-
-    for (let i = 0; i < this.quality.chunks; i++) {
-      const group = new THREE.Group();
-
-      // Асфальт: UV 0..1 поперёк (краевые и центральная линии на текстуре)
-      const road = ribbon(2);
-      const roadMesh = new THREE.Mesh(road, this.mats.road);
-      roadMesh.receiveShadow = true;
-      group.add(roadMesh);
-
-      // Левый травянистый склон и правая скала — раздельные материалы с текстурами
-      const grass = ribbon(LEFT_X.length);
-      const grassMesh = new THREE.Mesh(grass, this.mats.grass);
-      grassMesh.receiveShadow = true;
-      group.add(grassMesh);
-
-      const cliff = ribbon(RIGHT_X.length);
-      const cliffMesh = new THREE.Mesh(cliff, this.mats.rock);
-      cliffMesh.receiveShadow = true;
-      group.add(cliffMesh);
-
-      // Обочины (щебень/гравий)
-      const shoulderL = ribbon(2);
-      const shoulderR = ribbon(2);
-      group.add(new THREE.Mesh(shoulderL, this.mats.rock));
-      group.add(new THREE.Mesh(shoulderR, this.mats.rock));
-
-      // Бетонный барьер справа
-      const wall = ribbon(4);
-      group.add(new THREE.Mesh(wall, this.mats.concrete));
-
-      // Металлический отбойник слева
-      const guard = ribbon(2);
-      group.add(new THREE.Mesh(guard, this.mats.guard));
-
-      const posts = new THREE.InstancedMesh(postGeo, this.mats.concrete, 4);
-      group.add(posts);
-
-      const trees = this.quality.treesPerChunk;
-      const pines = new THREE.InstancedMesh(this.pineFoliageGeo, this.mats.pine, trees);
-      const trunks = new THREE.InstancedMesh(this.trunkGeo, this.mats.trunk, trees);
-      group.add(pines, trunks);
-
-      group.traverse((o) => { if (o.isMesh) o.frustumCulled = false; });
-      this.root.add(group);
-      this.chunks.push({
-        group, road, grass, cliff, shoulderL, shoulderR, wall, guard,
-        posts, pines, trunks, index: -99999,
-      });
+  buildRibbons() {
+    this.geos = {
+      road: makeRibbon(2),
+      grass: makeRibbon(LEFT_X.length),
+      cliff: makeRibbon(RIGHT_X.length),
+      shoulderL: makeRibbon(2),
+      shoulderR: makeRibbon(2),
+      wall: makeRibbon(4),
+      guard: makeRibbon(2),
+    };
+    for (const [key, geo] of Object.entries(this.geos)) {
+      const matKey = (key === 'shoulderL' || key === 'shoulderR') ? 'rock' : key;
+      const mesh = new THREE.Mesh(geo, this.mats[matKey]);
+      mesh.frustumCulled = false;
+      mesh.receiveShadow = true;
+      this.root.add(mesh);
     }
+
+    const postGeo = new THREE.BoxGeometry(0.12, 0.78, 0.12);
+    this.posts = new THREE.InstancedMesh(postGeo, this.mats.concrete, 60);
+    this.posts.frustumCulled = false;
+    this.root.add(this.posts);
+
+    const treeCount = this.quality.treesPerChunk * 6;
+    this.pineGeo = makePineFoliage();
+    this.trunkGeo = new THREE.CylinderGeometry(0.28, 0.42, 2.6, 6).translate(0, 1.3, 0);
+    this.pines = new THREE.InstancedMesh(this.pineGeo, this.mats.pine, treeCount);
+    this.trunks = new THREE.InstancedMesh(this.trunkGeo, this.mats.trunk, treeCount);
+    this.pines.frustumCulled = false;
+    this.trunks.frustumCulled = false;
+    this.root.add(this.pines, this.trunks);
   }
 
-  assignChunk(chunk, index) {
-    const s0 = index * L;
-    const trees = this.quality.treesPerChunk;
-    const dummy = new THREE.Object3D();
-    let treeCount = 0;
+  /** Пересчёт всей видимой ленты от текущей позиции */
+  update(playerS, carPos = null) {
+    const s0 = Math.floor((playerS - BEHIND) / STEP) * STEP;
+    const { road, grass, cliff, shoulderL, shoulderR, wall, guard } = this.geos;
+    const dummy = this.dummy;
+    let treeIdx = 0, postIdx = 0;
+    const maxTrees = this.pines.count;
+    const maxPosts = this.posts.count;
 
-    for (let r = 0; r <= ROWS - 1; r++) {
-      const s = s0 + r * SUB;
-      const p = sampleRoad(s);
+    for (let r = 0; r < ROWS; r++) {
+      const s = s0 + r * STEP;
+      const p = sampleRoad(s, this.p);
       const { x, y, z, rx, rz, fx, fz, slope } = p;
       const inv = 1 / Math.hypot(1, slope);
       const nx = -fx * slope * inv, ny = inv, nz = -fz * slope * inv;
       const vRoad = s / 20;
 
-      // Асфальт: полная ширина = 1 текстура (разметка по краям и центр)
-      setV(chunk.road, r, 0, x - rx * HW, y, z - rz * HW, 0, vRoad, nx, ny, nz);
-      setV(chunk.road, r, 1, x + rx * HW, y, z + rz * HW, 1, vRoad, nx, ny, nz);
+      // Асфальт: 0..1 поперёк (краевые и центральная разметка на текстуре)
+      setV(road, r, 0, x - rx * HW, y, z - rz * HW, 0, vRoad, nx, ny, nz);
+      setV(road, r, 1, x + rx * HW, y, z + rz * HW, 1, vRoad, nx, ny, nz);
 
-      // Левый склон (трава), texel ≈ 10 м
+      // Левый травянистый склон
       for (let c = 0; c < LEFT_X.length; c++) {
         const lat = LEFT_X[c];
-        const h = terrainHeight(s, lat);
-        setV(chunk.grass, r, c, x + rx * lat, y + h, z + rz * lat,
+        setV(grass, r, c, x + rx * lat, y + terrainHeight(s, lat), z + rz * lat,
           (lat + EDGE) / 10, s / 10, nx, ny, nz);
       }
-
-      // Правая скала (порода), texel ≈ 9 м
+      // Правая скала
       for (let c = 0; c < RIGHT_X.length; c++) {
         const lat = RIGHT_X[c];
-        const h = terrainHeight(s, lat);
-        setV(chunk.cliff, r, c, x + rx * lat, y + h, z + rz * lat,
+        setV(cliff, r, c, x + rx * lat, y + terrainHeight(s, lat), z + rz * lat,
           (lat - EDGE) / 9, s / 9, nx, ny, nz);
       }
-
       // Обочины
-      for (const [geo, latA, latB] of [
-        [chunk.shoulderL, -EDGE, -HW],
-        [chunk.shoulderR, HW, EDGE],
-      ]) {
-        setV(geo, r, 0, x + rx * latA, y - 0.04, z + rz * latA, latA / 4, s / 4, nx, ny, nz);
-        setV(geo, r, 1, x + rx * latB, y - 0.04, z + rz * latB, latB / 4, s / 4, nx, ny, nz);
-      }
+      setV(shoulderL, r, 0, x - rx * EDGE, y - 0.04, z - rz * EDGE, -EDGE / 4, s / 4, nx, ny, nz);
+      setV(shoulderL, r, 1, x - rx * HW, y - 0.04, z - rz * HW, -HW / 4, s / 4, nx, ny, nz);
+      setV(shoulderR, r, 0, x + rx * HW, y - 0.04, z + rz * HW, HW / 4, s / 4, nx, ny, nz);
+      setV(shoulderR, r, 1, x + rx * EDGE, y - 0.04, z + rz * EDGE, EDGE / 4, s / 4, nx, ny, nz);
 
-      // Бетонная стена справа (панели по 4 м)
+      // Бетонный барьер справа
       const wOff = EDGE + 0.30, wh = 0.92, vWall = s / 4;
-      setV(chunk.wall, r, 0, x + rx * wOff, y, z + rz * wOff, 0, vWall);
-      setV(chunk.wall, r, 1, x + rx * wOff, y + wh, z + rz * wOff, 0.35, vWall);
-      setV(chunk.wall, r, 2, x + rx * (wOff + 0.42), y, z + rz * (wOff + 0.42), 0, vWall);
-      setV(chunk.wall, r, 3, x + rx * (wOff + 0.42), y + wh, z + rz * (wOff + 0.42), 0.35, vWall);
+      setV(wall, r, 0, x + rx * wOff, y, z + rz * wOff, 0, vWall);
+      setV(wall, r, 1, x + rx * wOff, y + wh, z + rz * wOff, 0.35, vWall);
+      setV(wall, r, 2, x + rx * (wOff + 0.42), y, z + rz * (wOff + 0.42), 0, vWall);
+      setV(wall, r, 3, x + rx * (wOff + 0.42), y + wh, z + rz * (wOff + 0.42), 0.35, vWall);
 
       // Отбойник слева
       const gOff = -(EDGE + 0.35);
-      setV(chunk.guard, r, 0, x + rx * gOff, y + 0.42, z + rz * gOff, 0, vRoad);
-      setV(chunk.guard, r, 1, x + rx * gOff, y + 0.68, z + rz * gOff, 1, vRoad);
+      setV(guard, r, 0, x + rx * gOff, y + 0.42, z + rz * gOff, 0, vRoad);
+      setV(guard, r, 1, x + rx * gOff, y + 0.68, z + rz * gOff, 1, vRoad);
 
-      // Сосны на левом лесном склоне
-      if (r % 4 === 0 && treeCount < trees) {
-        const seed = s * 0.37 + index * 11.3;
-        const lat = -EDGE - 7 - hash(seed) * 34;
-        const scale = 0.85 + hash(seed + 2.1) * 0.85;
-        dummy.position.set(x + rx * lat, y + terrainHeight(s, lat) - 0.2, z + rz * lat);
+      // Столбики каждые 10 м
+      if (postIdx < maxPosts && r % 1 === 0) {
+        const lat = EDGE + 0.52;
+        dummy.position.set(x + rx * lat, y + 0.39, z + rz * lat);
+        dummy.rotation.set(0, p.heading, 0);
+        dummy.scale.setScalar(1);
+        dummy.updateMatrix();
+        this.posts.setMatrixAt(postIdx++, dummy.matrix);
+      }
+
+      // Сосны на левом склоне (детерминированно по s, без «прыжков»)
+      const treeSlots = Math.min(4, Math.ceil(this.quality.treesPerChunk / 2));
+      for (let k = 0; k < treeSlots && treeIdx < maxTrees; k++) {
+        const ts = s + k * (STEP / treeSlots);
+        const seed = Math.floor(ts / 3) * 3.7 + k * 19.3;
+        if (hash(seed) < 0.45) continue;
+        const tp = sampleRoad(ts);
+        const lat = -EDGE - 6 - hash(seed + 1.1) * 32;
+        const scale = 0.85 + hash(seed + 2.1) * 0.9;
+        dummy.position.set(tp.x + tp.rx * lat, tp.y + terrainHeight(ts, lat) - 0.2, tp.z + tp.rz * lat);
         dummy.rotation.set(0, hash(seed + 4.7) * 6.283, 0);
         dummy.scale.setScalar(scale);
         dummy.updateMatrix();
-        chunk.pines.setMatrixAt(treeCount, dummy.matrix);
-        chunk.trunks.setMatrixAt(treeCount, dummy.matrix);
-        treeCount++;
+        this.pines.setMatrixAt(treeIdx, dummy.matrix);
+        this.trunks.setMatrixAt(treeIdx, dummy.matrix);
+        treeIdx++;
       }
     }
-    for (let k = treeCount; k < trees; k++) {
-      dummy.scale.setScalar(0.0001);
-      dummy.position.set(0, -9999, 0);
-      dummy.updateMatrix();
-      chunk.pines.setMatrixAt(k, dummy.matrix);
-      chunk.trunks.setMatrixAt(k, dummy.matrix);
+    for (const geo of Object.values(this.geos)) finish(geo);
+    for (let k = treeIdx; k < maxTrees; k++) {
+      dummy.position.set(0, -9999, 0); dummy.scale.setScalar(0.0001); dummy.updateMatrix();
+      this.pines.setMatrixAt(k, dummy.matrix);
+      this.trunks.setMatrixAt(k, dummy.matrix);
     }
-    chunk.pines.instanceMatrix.needsUpdate = true;
-    chunk.trunks.instanceMatrix.needsUpdate = true;
-    chunk.pines.count = trees;
-    chunk.trunks.count = trees;
+    this.pines.instanceMatrix.needsUpdate = true;
+    this.trunks.instanceMatrix.needsUpdate = true;
+    this.posts.instanceMatrix.needsUpdate = true;
 
-    // Столбики барьера
-    for (let k = 0; k < 4; k++) {
-      const s = s0 + k * 10 + 5;
-      const p = sampleRoad(s);
-      const lat = EDGE + 0.52;
-      dummy.position.set(p.x + p.rx * lat, p.y + 0.39, p.z + p.rz * lat);
-      dummy.rotation.set(0, p.heading, 0);
-      dummy.scale.setScalar(1);
-      dummy.updateMatrix();
-      chunk.posts.setMatrixAt(k, dummy.matrix);
-    }
-    chunk.posts.instanceMatrix.needsUpdate = true;
-
-    for (const geo of [chunk.road, chunk.grass, chunk.cliff,
-      chunk.shoulderL, chunk.shoulderR, chunk.wall, chunk.guard]) {
-      geo.attributes.position.needsUpdate = true;
-      geo.attributes.normal.needsUpdate = true;
-      geo.attributes.uv.needsUpdate = true;
-      geo.computeBoundingSphere();
-    }
-    chunk.index = index;
-  }
-
-  update(playerS, carPos = null) {
-    const first = Math.floor((playerS - L * 2.0) / L);
-    const last = first + this.quality.chunks - 1;
-    let maxIndex = first - 1;
-    for (const c of this.chunks) {
-      if (c.index >= first && c.index <= last && c.index > maxIndex) maxIndex = c.index;
-    }
-    for (const c of this.chunks) {
-      if (c.index < first || c.index > last) {
-        maxIndex += 1;
-        this.assignChunk(c, maxIndex);
-      }
-    }
     const base = sampleRoad(playerS);
     this.sky.position.set(base.x, base.y, base.z);
     this.ground.position.set(base.x, base.y - 11.5, base.z);
