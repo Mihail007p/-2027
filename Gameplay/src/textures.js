@@ -1,5 +1,17 @@
-// Процедурные текстуры для дневной горной трассы
-import * as THREE from '../vendor/three.module.js?v=15';
+// Загрузка и подготовка текстур: PNG с диска → THREE.Texture с готовым изображением.
+// Все текстуры загружаются ДО старта рендера, чтобы в WebGL никогда не попадал
+// пустой сэмплер (частая причина «исчезнувших текстур» на мобильных драйверах).
+import * as THREE from '../vendor/three.module.js?v=16';
+
+const VERSION = '?v=16';
+const FILES = {
+  asphalt: 'asphalt.png',
+  grass: 'grass.png',
+  rock: 'rock.png',
+  concrete: 'concrete.png',
+  pine: 'pine.png',
+  snow: 'snow.png',
+};
 
 function canvas(w, h) {
   const c = document.createElement('canvas');
@@ -7,53 +19,43 @@ function canvas(w, h) {
   return [c, c.getContext('2d')];
 }
 
-export function createAsphaltTexture(anisotropy = 4) {
-  const [c, ctx] = canvas(512, 512);
-  ctx.fillStyle = '#383c42';
-  ctx.fillRect(0, 0, 512, 512);
+function loadImage(url) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = () => reject(new Error('Не загрузилась текстура: ' + url));
+    img.src = url;
+  });
+}
 
-  const img = ctx.getImageData(0, 0, 512, 512);
-  const d = img.data;
-  let seed = 90210;
-  const rnd = () => {
-    seed = (seed * 1664525 + 1013904223) >>> 0;
-    return seed / 4294967296;
-  };
-  for (let i = 0; i < d.length; i += 4) {
-    const n = (rnd() - 0.5) * 30;
-    d[i] = Math.max(0, Math.min(255, d[i] + n));
-    d[i + 1] = Math.max(0, Math.min(255, d[i + 1] + n));
-    d[i + 2] = Math.max(0, Math.min(255, d[i + 2] + n));
-  }
-  ctx.putImageData(img, 0, 0);
-
-  // Тёмные колейные полосы по центрам двух полос
-  for (const cx of [128, 384]) {
-    const g = ctx.createLinearGradient(cx - 38, 0, cx + 38, 0);
-    g.addColorStop(0, 'rgba(8,10,12,0)');
-    g.addColorStop(0.3, 'rgba(8,10,12,0.16)');
-    g.addColorStop(0.7, 'rgba(8,10,12,0.16)');
-    g.addColorStop(1, 'rgba(8,10,12,0)');
-    ctx.fillStyle = g;
-    ctx.fillRect(cx - 38, 0, 76, 512);
-  }
-
-  // Сплошные белые краевые линии
-  ctx.fillStyle = 'rgba(244,246,248,0.95)';
-  ctx.fillRect(10, 0, 9, 512);
-  ctx.fillRect(493, 0, 9, 512);
-
-  // Пунктирная разделительная линия (2 штриха на 20 м)
-  for (let y = 0; y < 512; y += 256) {
-    ctx.fillRect(252, y + 26, 8, 112);
-  }
-
+function makeTexture(image, anisotropy) {
+  // Копируем в canvas: одинаково надёжно для HTMLImageElement и ImageBitmap,
+  // на всех мобильных WebGL-реализациях (включая Mali-G52 / Brave).
+  const w = image.naturalWidth || image.width || image.displayWidth;
+  const h = image.naturalHeight || image.height || image.displayHeight;
+  const [c, ctx] = canvas(w, h);
+  ctx.drawImage(image, 0, 0, w, h);
   const tex = new THREE.CanvasTexture(c);
-  tex.wrapS = THREE.ClampToEdgeWrapping;
+  tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
-  tex.anisotropy = anisotropy;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  tex.generateMipmaps = true;
+  tex.anisotropy = Math.min(anisotropy || 2, 4);
   tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
   return tex;
+}
+
+/** Загружает все PNG и возвращает готовые THREE.Texture */
+export async function loadTextures(anisotropy = 2) {
+  const entries = await Promise.all(
+    Object.entries(FILES).map(async ([key, file]) => {
+      const img = await loadImage(`./textures/${file}${VERSION}`);
+      return [key, makeTexture(img, anisotropy)];
+    })
+  );
+  return Object.fromEntries(entries);
 }
 
 export function createShadowTexture() {

@@ -1,12 +1,12 @@
 // APEX DRIVE — горный серпантин: игровой цикл, физика, камера, HUD
-import * as THREE from '../vendor/three.module.js?v=15';
-import { ROAD, PHYSICS, QUALITY, detectDefaultQuality } from './config.js?v=15';
-import { sampleRoad, laneCenter } from './road.js?v=15';
-import { createEnvTexture } from './textures.js?v=15';
-import { World } from './world.js?v=15';
-import { createCar } from './car.js?v=15';
-import { Traffic } from './traffic.js?v=15';
-import { Effects } from './effects.js?v=15';
+import * as THREE from '../vendor/three.module.js?v=16';
+import { ROAD, PHYSICS, QUALITY, detectDefaultQuality } from './config.js?v=16';
+import { sampleRoad, laneCenter } from './road.js?v=16';
+import { createEnvTexture } from './textures.js?v=16';
+import { World } from './world.js?v=16';
+import { createCar } from './car.js?v=16';
+import { Traffic } from './traffic.js?v=16';
+import { Effects } from './effects.js?v=16';
 
 const state = {
   mode: 'menu', s: 0, lateral: 0, lateralVel: 0, speed: 0,
@@ -15,7 +15,7 @@ const state = {
   gear: 1, rpm: 0, nitroActive: false, speedAlpha: 0, time: 0,
 };
 
-export function startGame3D({ ui, input, sound, renderer, hooks }) {
+export function startGame3D({ ui, input, sound, renderer, hooks, textures }) {
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.15;
@@ -28,7 +28,7 @@ let quality = QUALITY[qualityKey];
 let autoQuality = qualityKey === 'auto';
 scene.environment = quality.envMap ? createEnvTexture(renderer) : null;
 
-let world = new World(scene, renderer, quality);
+let world = new World(scene, renderer, quality, textures);
 let traffic = new Traffic(scene, quality.traffic);
 let effects = new Effects(scene, quality.particles);
 
@@ -67,7 +67,7 @@ function setQuality(key) {
   if (oldEnv) oldEnv.dispose();
   world.dispose();
   traffic.dispose();
-  world = new World(scene, renderer, quality);
+  world = new World(scene, renderer, quality, textures);
   traffic = new Traffic(scene, quality.traffic);
   traffic.reset(state.s);
   resize();
