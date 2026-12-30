@@ -1,120 +1,337 @@
-// Загрузка и подготовка текстур: PNG с диска → THREE.Texture с готовым изображением.
-// Все текстуры загружаются ДО старта рендера, чтобы в WebGL никогда не попадал
-// пустой сэмплер (частая причина «исчезнувших текстур» на мобильных драйверах).
-import * as THREE from '../vendor/three.module.js?v=18';
+// Все текстуры рисуются один раз в offscreen-canvas при старте.
+// Никаких WebGL-сэмплеров и никаких сетевых файлов: в Brave отображаются гарантированно.
 
-const VERSION = '?v=18';
-const FILES = {
-  asphalt: 'asphalt.png',
-  grass: 'grass.png',
-  rock: 'rock.png',
-  concrete: 'concrete.png',
-  pine: 'pine.png',
-  snow: 'snow.png',
-};
-
-function canvas(w, h) {
+function cv(w, h) {
   const c = document.createElement('canvas');
   c.width = w; c.height = h;
   return [c, c.getContext('2d')];
 }
+let seed = 20271230;
+const rnd = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
+const hash = (n) => { const x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
 
-function loadImage(url) {
-  return new Promise((resolve, reject) => {
-    const img = new Image();
-    img.onload = () => resolve(img);
-    img.onerror = () => reject(new Error('Не загрузилась текстура: ' + url));
-    img.src = url;
-  });
+function noise(ctx, w, h, amp, base) {
+  const img = ctx.getImageData(0, 0, w, h), d = img.data;
+  for (let i = 0; i < d.length; i += 4) {
+    const n = (rnd() - 0.5) * amp;
+    d[i] = Math.max(0, Math.min(255, base[0] + n));
+    d[i + 1] = Math.max(0, Math.min(255, base[1] + n));
+    d[i + 2] = Math.max(0, Math.min(255, base[2] + n));
+    d[i + 3] = 255;
+  }
+  ctx.putImageData(img, 0, 0);
+}
+function blotches(ctx, w, h, count, colors, rmin, rmax) {
+  for (let i = 0; i < count; i++) {
+    const x = rnd() * w, y = rnd() * h, r = rmin + rnd() * (rmax - rmin);
+    ctx.fillStyle = colors[Math.floor(rnd() * colors.length)];
+    for (const dx of [-w, 0, w]) for (const dy of [-h, 0, h]) {
+      ctx.beginPath(); ctx.arc(x + dx, y + dy, r, 0, 6.2832); ctx.fill();
+    }
+  }
 }
 
-function makeTexture(image, anisotropy) {
-  // Копируем в canvas: одинаково надёжно для HTMLImageElement и ImageBitmap,
-  // на всех мобильных WebGL-реализациях (включая Mali-G52 / Brave).
-  const w = image.naturalWidth || image.width || image.displayWidth;
-  const h = image.naturalHeight || image.height || image.displayHeight;
-  const [c, ctx] = canvas(w, h);
-  ctx.drawImage(image, 0, 0, w, h);
-  const tex = new THREE.CanvasTexture(c);
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.minFilter = THREE.LinearMipmapLinearFilter;
-  tex.magFilter = THREE.LinearFilter;
-  tex.generateMipmaps = true;
-  tex.anisotropy = Math.min(anisotropy || 2, 4);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.needsUpdate = true;
-  return tex;
+/** Асфальт одного сегмента (8 м): зерно, колеи, белые края, штрих центра */
+function asphalt() {
+  const [c, ctx] = cv(256, 256);
+  noise(ctx, 256, 256, 36, [60, 63, 68]);
+  blotches(ctx, 256, 256, 36, ['rgba(20,22,25,0.16)', 'rgba(125,128,134,0.12)'], 6, 26);
+  for (const cx of [64, 192]) {
+    const g = ctx.createLinearGradient(cx - 28, 0, cx + 28, 0);
+    g.addColorStop(0, 'rgba(10,12,14,0)');
+    g.addColorStop(0.35, 'rgba(10,12,14,0.24)');
+    g.addColorStop(0.65, 'rgba(10,12,14,0.24)');
+    g.addColorStop(1, 'rgba(10,12,14,0)');
+    ctx.fillStyle = g; ctx.fillRect(cx - 28, 0, 56, 256);
+  }
+  ctx.strokeStyle = 'rgba(15,17,20,0.32)'; ctx.lineWidth = 1;
+  for (let i = 0; i < 9; i++) {
+    let x = rnd() * 256, y = rnd() * 256;
+    ctx.beginPath(); ctx.moveTo(x, y);
+    for (let k = 0; k < 4; k++) { x += (rnd() - 0.5) * 18; y += (rnd() - 0.5) * 18; ctx.lineTo(x, y); }
+    ctx.stroke();
+  }
+  // Краевые линии и пунктир (штрих занимает ~45% сегмента)
+  ctx.fillStyle = 'rgba(244,247,250,0.95)';
+  ctx.fillRect(7, 0, 6, 256);
+  ctx.fillRect(243, 0, 6, 256);
+  ctx.fillRect(125, 12, 6, 118);
+  return c;
 }
 
-/** Загружает все PNG и возвращает готовые THREE.Texture */
-export async function loadTextures(anisotropy = 2) {
-  const entries = await Promise.all(
-    Object.entries(FILES).map(async ([key, file]) => {
-      const img = await loadImage(`./textures/${file}${VERSION}`);
-      return [key, makeTexture(img, anisotropy)];
-    })
-  );
-  return Object.fromEntries(entries);
+function grass() {
+  const [c, ctx] = cv(256, 256);
+  noise(ctx, 256, 256, 28, [64, 104, 44]);
+  blotches(ctx, 256, 256, 44, ['rgba(36,72,26,0.3)', 'rgba(96,134,52,0.26)', 'rgba(120,116,56,0.14)'], 8, 26);
+  const cols = ['#2e5b22', '#3b6e2a', '#4b8234', '#5c943d', '#6c9b44'];
+  for (let i = 0; i < 1400; i++) {
+    const x = rnd() * 256, y = rnd() * 256, len = 3 + rnd() * 8;
+    ctx.strokeStyle = cols[Math.floor(rnd() * cols.length)];
+    ctx.lineWidth = 1 + rnd() * 0.7;
+    for (const dx of [-256, 0, 256]) for (const dy of [-256, 0, 256]) {
+      if (x + dx < -12 || x + dx > 268 || y + dy < -12 || y + dy > 268) continue;
+      ctx.beginPath(); ctx.moveTo(x + dx, y + dy);
+      ctx.lineTo(x + dx + (rnd() - 0.5) * 3, y + dy - len); ctx.stroke();
+    }
+  }
+  return c;
 }
 
-export function createShadowTexture() {
-  const [c, ctx] = canvas(128, 128);
-  const g = ctx.createRadialGradient(64, 64, 6, 64, 64, 62);
-  g.addColorStop(0, 'rgba(0,0,0,0.55)');
-  g.addColorStop(0.6, 'rgba(0,0,0,0.24)');
-  g.addColorStop(1, 'rgba(0,0,0,0)');
-  ctx.fillStyle = g;
-  ctx.fillRect(0, 0, 128, 128);
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
+function rock() {
+  const [c, ctx] = cv(256, 256);
+  noise(ctx, 256, 256, 30, [126, 120, 110]);
+  for (let y = 0; y < 256; y += 7 + Math.floor(rnd() * 10)) {
+    ctx.fillStyle = rnd() < 0.5 ? 'rgba(68,62,56,0.24)' : 'rgba(194,186,174,0.22)';
+    ctx.fillRect(0, y, 256, 2 + rnd() * 6);
+  }
+  const facet = ['rgba(58,54,49,0.20)', 'rgba(185,178,166,0.22)', 'rgba(118,94,70,0.18)'];
+  for (let i = 0; i < 40; i++) {
+    const x = rnd() * 256, y = rnd() * 256, r = 8 + rnd() * 24;
+    ctx.fillStyle = facet[Math.floor(rnd() * facet.length)];
+    ctx.beginPath();
+    const n = 5 + Math.floor(rnd() * 3);
+    for (let k = 0; k < n; k++) {
+      const a = (k / n) * 6.2832, rr = r * (0.6 + rnd() * 0.7);
+      ctx[k ? 'lineTo' : 'moveTo'](x + Math.cos(a) * rr, y + Math.sin(a) * rr);
+    }
+    ctx.closePath(); ctx.fill();
+  }
+  ctx.strokeStyle = 'rgba(45,42,38,0.45)';
+  for (let i = 0; i < 20; i++) {
+    let x = rnd() * 256, y = rnd() * 256;
+    ctx.lineWidth = 0.8 + rnd() * 1.4;
+    ctx.beginPath(); ctx.moveTo(x, y);
+    for (let k = 0; k < 4; k++) { x += (rnd() - 0.5) * 34; y += rnd() * 20; ctx.lineTo(x, y); }
+    ctx.stroke();
+  }
+  return c;
 }
 
-export function createGlowTexture(inner = 'rgba(255,255,255,1)', outer = 'rgba(255,255,255,0)') {
-  const [c, ctx] = canvas(128, 128);
-  const g = ctx.createRadialGradient(64, 64, 2, 64, 64, 64);
-  g.addColorStop(0, inner);
-  g.addColorStop(0.3, inner.replace(/[\d.]+\)$/, '0.45)'));
-  g.addColorStop(1, outer);
-  ctx.fillStyle = g;
-  ctx.fillRect(0, 0, 128, 128);
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
+function concrete() {
+  const [c, ctx] = cv(128, 256);
+  noise(ctx, 128, 256, 22, [200, 203, 200]);
+  blotches(ctx, 128, 256, 26, ['rgba(125,130,126,0.16)', 'rgba(238,240,238,0.16)'], 5, 18);
+  ctx.fillStyle = 'rgba(85,90,88,0.55)';
+  ctx.fillRect(0, 0, 128, 2); ctx.fillRect(0, 128, 128, 2);
+  ctx.fillStyle = 'rgba(255,255,255,0.35)';
+  ctx.fillRect(0, 2, 128, 2); ctx.fillRect(0, 130, 128, 2);
+  for (let i = 0; i < 10; i++) {
+    const x = rnd() * 128, y = rnd() * 200;
+    const g = ctx.createLinearGradient(x, y, x, y + 45);
+    g.addColorStop(0, 'rgba(100,105,100,0.18)'); g.addColorStop(1, 'rgba(100,105,100,0)');
+    ctx.fillStyle = g; ctx.fillRect(x, y, 2 + rnd() * 4, 45);
+  }
+  return c;
 }
 
-/** Дневная карта окружения для глянцевой белой краски и стёкол */
-export function createEnvTexture(renderer) {
-  const [c, ctx] = canvas(512, 256);
-  const sky = ctx.createLinearGradient(0, 0, 0, 256);
-  sky.addColorStop(0, '#1d63b8');
-  sky.addColorStop(0.38, '#6db4eb');
-  sky.addColorStop(0.5, '#e6f3fb');
-  sky.addColorStop(0.52, '#6b6e64');
-  sky.addColorStop(1, '#373a32');
-  ctx.fillStyle = sky;
-  ctx.fillRect(0, 0, 512, 256);
+/** Сосна с ярусами хвои и стволом (прозрачный фон) */
+function pine() {
+  const [c, ctx] = cv(128, 256);
+  // Ствол
+  const tg = ctx.createLinearGradient(56, 0, 72, 0);
+  tg.addColorStop(0, '#4a3322'); tg.addColorStop(0.5, '#76523a'); tg.addColorStop(1, '#3b2819');
+  ctx.fillStyle = tg; ctx.fillRect(58, 186, 12, 68);
+  // Ярусы от нижнего к верхнему
+  const tiers = [
+    { y: 196, w: 62, h: 66, c1: '#163b1c', c2: '#2b642c' },
+    { y: 150, w: 52, h: 62, c1: '#1b4621', c2: '#357434' },
+    { y: 106, w: 42, h: 58, c1: '#205025', c2: '#3f8039' },
+    { y: 62, w: 30, h: 52, c1: '#265a29', c2: '#4a8b40' },
+  ];
+  for (const t of tiers) {
+    ctx.beginPath();
+    ctx.moveTo(64, t.y - t.h);
+    ctx.lineTo(64 - t.w, t.y);
+    ctx.quadraticCurveTo(64, t.y + 12, 64 + t.w, t.y);
+    ctx.closePath();
+    const g = ctx.createLinearGradient(64 - t.w, t.y, 64 + t.w, t.y);
+    g.addColorStop(0, t.c1); g.addColorStop(0.45, t.c2); g.addColorStop(1, t.c1);
+    ctx.fillStyle = g; ctx.fill();
+    // Игольчатые штрихи
+    for (let i = 0; i < 60; i++) {
+      const f = rnd();
+      const yy = t.y - t.h + f * t.h;
+      const half = t.w * f;
+      const xx = 64 + (rnd() - 0.5) * 2 * half;
+      ctx.strokeStyle = rnd() < 0.5 ? 'rgba(12,40,16,0.45)' : 'rgba(120,170,90,0.35)';
+      ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(xx, yy); ctx.lineTo(xx + (rnd() - 0.5) * 6, yy - 4 - rnd() * 5); ctx.stroke();
+    }
+  }
+  return c;
+}
 
-  const sun = ctx.createRadialGradient(150, 70, 2, 150, 70, 52);
-  sun.addColorStop(0, 'rgba(255,255,245,1)');
-  sun.addColorStop(0.35, 'rgba(255,250,225,0.65)');
-  sun.addColorStop(1, 'rgba(255,250,225,0)');
-  ctx.fillStyle = sun;
-  ctx.fillRect(90, 10, 120, 120);
+function cloud() {
+  const [c, ctx] = cv(256, 120);
+  const puffs = [
+    [70, 78, 44], [110, 62, 52], [155, 68, 46], [190, 82, 34], [45, 86, 30],
+  ];
+  for (const [x, y, r] of puffs) {
+    const g = ctx.createRadialGradient(x, y - r * 0.2, 2, x, y, r);
+    g.addColorStop(0, 'rgba(255,255,255,0.92)');
+    g.addColorStop(0.65, 'rgba(240,247,255,0.62)');
+    g.addColorStop(1, 'rgba(230,240,255,0)');
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(x, y, r, 0, 6.2832); ctx.fill();
+  }
+  return c;
+}
 
-  ctx.fillStyle = 'rgba(255,255,255,0.45)';
-  ctx.beginPath(); ctx.ellipse(330, 92, 55, 14, 0, 0, 6.283); ctx.fill();
-  ctx.beginPath(); ctx.ellipse(410, 112, 40, 10, 0, 0, 6.283); ctx.fill();
+/** Панорама гор: два хребта с гранями, снежными вершинами и дымкой */
+function mountains(w = 2048, h = 420) {
+  const [c, ctx] = cv(w, h);
+  const layer = (baseY, amp, seed, snowLine, colRock, colLight, colSnow, haze) => {
+    const pts = [];
+    const step = 28;
+    for (let x = -step; x <= w + step; x += step) {
+      const a = x / w * 6.2832;
+      const n = Math.sin(a * 5 + seed) * 0.5 + Math.sin(a * 11 + seed * 2) * 0.3
+              + Math.sin(a * 23 + seed * 3) * 0.2;
+      const jag = (hash(x * 0.13 + seed) - 0.5) * 0.35;
+      const peak = baseY - amp * (0.55 + 0.45 * (n + jag));
+      pts.push([x, peak]);
+    }
+    ctx.beginPath();
+    ctx.moveTo(-step, h);
+    for (const [x, y] of pts) ctx.lineTo(x, y);
+    ctx.lineTo(w + step, h);
+    ctx.closePath();
+    const g = ctx.createLinearGradient(0, baseY - amp, 0, h);
+    g.addColorStop(0, colLight);
+    g.addColorStop(1, colRock);
+    ctx.fillStyle = g; ctx.fill();
+    // Снежные шапки и грани
+    for (let i = 1; i < pts.length - 1; i++) {
+      const [x, y] = pts[i];
+      if (y < snowLine) {
+        const depth = Math.min(1, (snowLine - y) / (amp * 0.6));
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.lineTo(pts[i - 1][0], pts[i - 1][1] + (pts[i - 1][1] > snowLine ? 0 : 18 + depth * 34));
+        ctx.lineTo(x - 10, y + 22 + depth * 30);
+        ctx.lineTo(x + 12, y + 18 + depth * 28);
+        ctx.lineTo(pts[i + 1][0], pts[i + 1][1] + (pts[i + 1][1] > snowLine ? 0 : 20 + depth * 34));
+        ctx.closePath();
+        ctx.fillStyle = colSnow; ctx.fill();
+        // Теневая грань
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.lineTo(x + 12, y + 18 + depth * 28);
+        ctx.lineTo(pts[i + 1][0], pts[i + 1][1]);
+        ctx.closePath();
+        ctx.fillStyle = 'rgba(90,120,150,0.20)'; ctx.fill();
+      }
+    }
+    if (haze) {
+      const hg = ctx.createLinearGradient(0, baseY - 10, 0, h);
+      hg.addColorStop(0, 'rgba(190,215,238,0)');
+      hg.addColorStop(1, `rgba(190,215,238,${haze})`);
+      ctx.fillStyle = hg; ctx.fillRect(0, baseY - 10, w, h - baseY + 10);
+    }
+  };
+  layer(285, 175, 2.3, 210, '#8fa4b8', '#cfdeeb', 'rgba(247,251,255,0.95)', 0.35);
+  layer(355, 130, 8.7, 9999, '#35404c', '#5b6874', '', 0.16);
+  return c;
+}
 
-  const tex = new THREE.CanvasTexture(c);
-  tex.mapping = THREE.EquirectangularReflectionMapping;
-  tex.colorSpace = THREE.SRGBColorSpace;
+/** Детализированный гиперкар (вид сзади) — белый для игрока и цветные для трафика */
+function car(bodyColor = '#f2f5f9', player = true) {
+  const [c, ctx] = cv(320, 220);
+  // Тень под машиной
+  const sg = ctx.createRadialGradient(160, 196, 20, 160, 196, 145);
+  sg.addColorStop(0, 'rgba(0,0,0,0.48)'); sg.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = sg; ctx.beginPath(); ctx.ellipse(160, 196, 145, 22, 0, 0, 6.2832); ctx.fill();
 
-  const pmrem = new THREE.PMREMGenerator(renderer);
-  pmrem.compileEquirectangularShader();
-  const env = pmrem.fromEquirectangular(tex).texture;
-  tex.dispose();
-  pmrem.dispose();
-  return env;
+  // Колёса (широкие, чёрные)
+  ctx.fillStyle = '#111317';
+  ctx.fillRect(28, 128, 44, 68);
+  ctx.fillRect(248, 128, 44, 68);
+  ctx.fillStyle = '#252a30';
+  ctx.fillRect(33, 134, 34, 56);
+  ctx.fillRect(253, 134, 34, 56);
+
+  // Основной кузов
+  const bg = ctx.createLinearGradient(50, 60, 270, 190);
+  bg.addColorStop(0, '#ffffff');
+  bg.addColorStop(0.35, bodyColor);
+  bg.addColorStop(0.75, '#cfd7e0');
+  bg.addColorStop(1, '#9ea9b5');
+  ctx.fillStyle = bg;
+  ctx.beginPath();
+  ctx.moveTo(66, 76); ctx.lineTo(254, 76);
+  ctx.quadraticCurveTo(282, 90, 286, 130);
+  ctx.lineTo(292, 182); ctx.quadraticCurveTo(160, 200, 28, 182);
+  ctx.lineTo(34, 130); ctx.quadraticCurveTo(38, 90, 66, 76);
+  ctx.closePath(); ctx.fill();
+
+  // Плечевые линии и крылья
+  ctx.fillStyle = 'rgba(255,255,255,0.55)';
+  ctx.beginPath(); ctx.moveTo(44, 122); ctx.lineTo(80, 96); ctx.lineTo(240, 96);
+  ctx.lineTo(276, 122); ctx.closePath(); ctx.fill();
+
+  // Стекло двигательного отсека / заднее окно
+  const gl = ctx.createLinearGradient(0, 66, 0, 122);
+  gl.addColorStop(0, '#101a26'); gl.addColorStop(0.5, '#243448'); gl.addColorStop(1, '#0e1620');
+  ctx.fillStyle = gl;
+  ctx.beginPath();
+  ctx.moveTo(104, 68); ctx.lineTo(216, 68); ctx.lineTo(236, 118); ctx.lineTo(84, 118);
+  ctx.closePath(); ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,0.14)';
+  ctx.beginPath(); ctx.moveTo(108, 70); ctx.lineTo(150, 70); ctx.lineTo(130, 116); ctx.lineTo(92, 116);
+  ctx.closePath(); ctx.fill();
+
+  // Спойлер
+  ctx.fillStyle = '#1b2026';
+  ctx.fillRect(74, 58, 172, 10);
+  ctx.fillStyle = '#e8eef4';
+  ctx.fillRect(70, 52, 180, 9);
+  ctx.fillStyle = '#15191e';
+  ctx.fillRect(82, 62, 10, 16); ctx.fillRect(228, 62, 10, 16);
+
+  // Решётка моторного отсека с ламелями
+  ctx.fillStyle = '#12161b';
+  ctx.fillRect(120, 120, 80, 42);
+  for (let y = 124; y < 160; y += 6) {
+    ctx.fillStyle = y % 12 === 0 ? '#343b44' : '#20262d';
+    ctx.fillRect(124, y, 72, 3);
+  }
+
+  // Полоса задних фонарей (красный LED)
+  const lg = ctx.createLinearGradient(0, 164, 0, 180);
+  lg.addColorStop(0, '#ff6a62'); lg.addColorStop(0.5, '#ff2a24'); lg.addColorStop(1, '#a81212');
+  ctx.fillStyle = lg;
+  ctx.fillRect(52, 164, 216, 13);
+  ctx.fillStyle = 'rgba(255,210,200,0.65)';
+  ctx.fillRect(52, 165, 216, 3);
+  // Чёрные вставки по краям фонаря
+  ctx.fillStyle = '#151a20';
+  ctx.fillRect(66, 166, 8, 9); ctx.fillRect(246, 166, 8, 9);
+
+  // Диффузор и выхлопы
+  ctx.fillStyle = '#12151a';
+  ctx.beginPath(); ctx.moveTo(60, 180); ctx.lineTo(260, 180); ctx.lineTo(248, 196); ctx.lineTo(72, 196);
+  ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#2c333b';
+  for (let x = 92; x <= 228; x += 22) ctx.fillRect(x, 182, 4, 12);
+  if (player) {
+    ctx.fillStyle = '#68717a';
+    ctx.beginPath(); ctx.ellipse(138, 190, 10, 5, 0, 0, 6.2832); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(182, 190, 10, 5, 0, 0, 6.2832); ctx.fill();
+  }
+  return c;
+}
+
+export function buildAssets() {
+  return {
+    asphalt: asphalt(),
+    grass: grass(),
+    rock: rock(),
+    concrete: concrete(),
+    pine: pine(),
+    cloud: cloud(),
+    mountains: mountains(),
+    carPlayer: car('#f2f5f9', true),
+    carTraffic: ['#d6dbe2', '#26303c', '#305d8a', '#8b929b', '#1b2027', '#b8c2cc']
+      .map((col) => car(col, false)),
+  };
 }

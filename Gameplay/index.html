@@ -1,161 +1,111 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="ru">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-  <meta name="theme-color" content="#101820">
-  <meta name="mobile-web-app-capable" content="yes">
-  <title>APEX DRIVE — Горный серпантин</title>
-  <link rel="stylesheet" href="./style.css?v=18">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#0e1726">
+<title>APEX DRIVE — горный серпантин</title>
+<link rel="stylesheet" href="./style.css?v=19">
 </head>
 <body>
-<div id="app">
-  <canvas id="game"></canvas>
-  <div id="speedlines"></div>
-  <div id="flash"></div>
+<canvas id="game"></canvas>
 
-  <!-- HUD в стиле референса -->
-  <div id="hud" class="hidden">
-    <div class="hud-top">
-      <div class="top-bar">
-        <span>ДИСТАНЦИЯ <b id="distance">0.00 КМ</b></span>
-        <i class="divider"></i>
-        <span>СЧЁТ <b id="score">0</b></span>
-      </div>
-      <button id="pauseBtn" class="pause-btn" aria-label="Пауза">❚❚</button>
+<!-- Верхняя полоса HUD -->
+<div id="hud" class="hud hidden">
+  <div class="hud-top">
+    <div class="stats">
+      <span>ДИСТАНЦИЯ <b id="distVal">0.00 КМ</b></span>
+      <i></i>
+      <span>СЧЁТ <b id="scoreVal">0</b></span>
     </div>
+    <button class="pause-btn" data-action="pause" aria-label="Пауза">❚❚</button>
+  </div>
+  <div id="hearts" class="hearts">❤ ❤ ❤</div>
+  <div id="distMark" class="dist-mark hidden"></div>
 
-    <div id="hearts" class="hearts"></div>
-    <div id="toast" class="toast"></div>
-    <div id="distMark" class="dist-mark hidden">40 м</div>
-
-    <div class="hud-bottom">
-      <div class="left-controls">
-        <button class="round-ctrl" data-action="left" aria-label="Влево">◀</button>
-        <button class="round-ctrl" data-action="right" aria-label="Вправо">▶</button>
-        <button class="round-ctrl gas hidden" data-action="gas">ГАЗ</button>
+  <!-- Нижние элементы управления -->
+  <div class="controls">
+    <div class="steer-group">
+      <button class="round-ctrl" data-action="left" aria-label="Влево">◀</button>
+      <button class="round-ctrl" data-action="right" aria-label="Вправо">▶</button>
+    </div>
+    <div class="speed-wrap">
+      <div class="nitro-bar"><span>NITRO</span><div id="nitroFill" class="nitro-fill"></div></div>
+      <div class="speed-gauge">
+        <svg viewBox="0 0 200 200" class="gauge-svg">
+          <circle cx="100" cy="100" r="84" class="gauge-bg"/>
+          <circle id="gaugeArc" cx="100" cy="100" r="84" class="gauge-arc"/>
+        </svg>
+        <div class="gauge-text"><b id="speedVal">0</b><small>КМ/Ч</small></div>
+        <button class="round-ctrl brake-ctrl" data-action="brake">ТОРМОЗ</button>
       </div>
-
-      <div class="right-dash">
-        <div id="nitroBtn" class="nitro-block" data-action="nitro">
-          <div class="nitro-label">NITRO</div>
-          <div id="nitroSegs" class="nitro-segs"></div>
-        </div>
-        <div class="speed-gauge">
-          <canvas id="gauge" width="260" height="260"></canvas>
-          <div class="speed-center">
-            <span id="speed">0</span>
-            <small>КМ/Ч</small>
-          </div>
-          <button class="round-ctrl brake-ctrl" data-action="brake">ТОРМОЗ</button>
-          <button class="round-ctrl nitro-fire" data-action="nitro" aria-label="Нитро">⚡</button>
-        </div>
-      </div>
+      <button class="round-ctrl nitro-btn" data-action="nitro" aria-label="Нитро">⚡</button>
     </div>
   </div>
-
-  <!-- Главное меню -->
-  <div id="menu" class="overlay">
-    <div class="menu-card">
-      <div class="brand-tag">GORGE HIGHWAY · 3D</div>
-      <h1>APEX <span>DRIVE</span></h1>
-      <p class="subtitle">Горный серпантин · гиперкар · реалистичная графика</p>
-      <div class="menu-best">ЛУЧШИЙ СЧЁТ <b id="menuBest">0</b></div>
-      <button id="startBtn" class="btn primary">НАЧАТЬ ЗАЕЗД</button>
-      <div class="menu-row">
-        <button id="settingsBtn" class="btn ghost">НАСТРОЙКИ</button>
-        <button id="rotateBtn" class="btn ghost">ПОВЕРНУТЬ ЭКРАН</button>
-      </div>
-      <div class="hint-desktop">WASD / стрелки · Shift — нитро · P — пауза</div>
-      <div class="hint-mobile">Автогаз включён: руль слева, тормоз и нитро справа</div>
-    </div>
-  </div>
-
-  <div id="pauseMenu" class="overlay hidden">
-    <div class="menu-card small">
-      <h2>ПАУЗА</h2>
-      <button id="resumeBtn" class="btn primary">ПРОДОЛЖИТЬ</button>
-      <button id="pauseSettingsBtn" class="btn ghost">НАСТРОЙКИ</button>
-      <button id="restartBtn" class="btn ghost">ЗАНОВО</button>
-      <button id="toMenuBtn" class="btn ghost">В МЕНЮ</button>
-    </div>
-  </div>
-
-  <div id="results" class="overlay hidden">
-    <div class="menu-card small">
-      <div class="brand-tag">ЗАЕЗД ЗАВЕРШЁН</div>
-      <h2 id="resultTitle">ФИНИШ</h2>
-      <div class="result-grid">
-        <div><span>СЧЁТ</span><b id="resScore">0</b></div>
-        <div><span>ДИСТАНЦИЯ</span><b id="resDist">0 м</b></div>
-        <div><span>МАКС. СКОРОСТЬ</span><b id="resSpeed">0 км/ч</b></div>
-        <div><span>ОБГОНЫ</span><b id="resOvertakes">0</b></div>
-      </div>
-      <div id="newRecord" class="new-record hidden">НОВЫЙ РЕКОРД!</div>
-      <button id="againBtn" class="btn primary">ЕЩЁ РАЗ</button>
-      <button id="resMenuBtn" class="btn ghost">В МЕНЮ</button>
-    </div>
-  </div>
-
-  <div id="settings" class="overlay hidden">
-    <div class="menu-card small">
-      <h2>НАСТРОЙКИ</h2>
-      <div class="setting-row">
-        <label for="qualitySel">ГРАФИКА</label>
-        <select id="qualitySel">
-          <option value="auto">Авто</option>
-          <option value="low">Низкое</option>
-          <option value="medium">Среднее</option>
-          <option value="high">Высокое</option>
-        </select>
-      </div>
-      <div class="setting-row">
-        <label>АВТОГАЗ</label>
-        <button id="autoGasToggle" class="toggle on">ВКЛ</button>
-      </div>
-      <div class="setting-row">
-        <label>ЗВУК</label>
-        <button id="soundToggle" class="toggle on">ВКЛ</button>
-      </div>
-      <div class="setting-row">
-        <label>РУЛЬ НАКЛОНОМ</label>
-        <button id="tiltToggle" class="toggle">ВЫКЛ</button>
-      </div>
-      <div class="setting-row">
-        <label>ЧУВСТВИТЕЛЬНОСТЬ</label>
-        <input id="sensRange" type="range" min="0.5" max="1.8" step="0.1" value="1">
-      </div>
-      <div class="setting-note" id="deviceNote"></div>
-      <button id="closeSettingsBtn" class="btn primary">ГОТОВО</button>
-    </div>
-  </div>
-
-  <!-- Неблокирующая подсказка ориентации -->
-  <div id="rotateHint" class="rotate-banner hidden">
-    <span>📱 Поверните телефон горизонтально для лучшего обзора</span>
-    <button id="dismissRotate" aria-label="Закрыть">✕</button>
-  </div>
-
-  <!-- Диагностика ошибок -->
-  <div id="errorBox" class="error-box hidden"></div>
 </div>
+
+<!-- Меню -->
+<div id="menu" class="overlay">
+  <div class="panel">
+    <div class="brand-tag">GORGE HIGHWAY · CANVAS 2D</div>
+    <h1>APEX <span>DRIVE</span></h1>
+    <p class="subtitle">Горный серпантин · гиперкар · текстуры без WebGL</p>
+    <div class="best">ЛУЧШИЙ СЧЁТ <b id="bestVal">0</b></div>
+    <button id="startBtn" class="primary">НАЧАТЬ ЗАЕЗД</button>
+    <div class="row">
+      <button id="settingsBtn" class="secondary">НАСТРОЙКИ</button>
+      <button id="rotateBtn" class="secondary">ПОВЕРНУТЬ ЭКРАН</button>
+    </div>
+    <div class="hint">Автогаз включён: руль слева, тормоз и нитро справа</div>
+  </div>
+</div>
+
+<!-- Пауза -->
+<div id="pause" class="overlay hidden">
+  <div class="panel small">
+    <h2>ПАУЗА</h2>
+    <button id="resumeBtn" class="primary">ПРОДОЛЖИТЬ</button>
+    <button id="pauseMenuBtn" class="secondary">В МЕНЮ</button>
+  </div>
+</div>
+
+<!-- Итоги -->
+<div id="results" class="overlay hidden">
+  <div class="panel small">
+    <h2>ЗАЕЗД ОКОНЧЕН</h2>
+    <div id="resultStats" class="result-stats"></div>
+    <button id="againBtn" class="primary">ЕЩЁ РАЗ</button>
+    <button id="resultsMenuBtn" class="secondary">В МЕНЮ</button>
+  </div>
+</div>
+
+<!-- Настройки -->
+<div id="settings" class="overlay hidden">
+  <div class="panel small">
+    <h2>НАСТРОЙКИ</h2>
+    <label class="opt"><span>Звук</span><input id="optSound" type="checkbox" checked></label>
+    <label class="opt"><span>Автогаз</span><input id="optAutoGas" type="checkbox" checked></label>
+    <label class="opt"><span>Управление наклоном</span><input id="optTilt" type="checkbox"></label>
+    <button id="settingsBack" class="primary">НАЗАД</button>
+  </div>
+</div>
+
+<div id="rotateHint" class="rotate-banner hidden">
+  <span>📱 Поверните телефон горизонтально для лучшего обзора</span>
+  <button id="closeRotate" aria-label="Закрыть">✕</button>
+</div>
+<div id="errorBox" class="error-box hidden"></div>
+
 <script>
-  // Перехват ошибок загрузки модулей и WebGL — чтобы сбой не был «тихим»
-  window.addEventListener('error', function (e) {
-    var box = document.getElementById('errorBox');
-    if (box) {
-      box.textContent = 'Ошибка запуска: ' + (e.message || 'не удалось загрузить модули') + ' (' + (e.filename || '?').split('/').pop() + ':' + (e.lineno || '?') + ')';
-      box.classList.remove('hidden');
-    }
-  });
-  window.addEventListener('unhandledrejection', function (e) {
-    var box = document.getElementById('errorBox');
-    if (box) {
-      box.textContent = 'Ошибка запуска: ' + String(e.reason || 'сбой инициализации');
-      box.classList.remove('hidden');
-    }
-  });
+window.addEventListener('error', (e) => {
+  const b = document.getElementById('errorBox');
+  if (b) { b.textContent = 'Ошибка: ' + (e.message || e) + (e.lineno ? ' (' + e.lineno + ')' : ''); b.classList.remove('hidden'); }
+});
+window.addEventListener('unhandledrejection', (e) => {
+  const b = document.getElementById('errorBox');
+  if (b) { b.textContent = 'Ошибка: ' + (e.reason?.message || e.reason); b.classList.remove('hidden'); }
+});
 </script>
-<script type="module" src="./src/main.js?v=18"></script>
+<script type="module" src="./src/main.js?v=19"></script>
 </body>
 </html>
